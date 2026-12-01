@@ -1,68 +1,43 @@
-import React, { useMemo, useState, useEffect } from "react";
-import CreatableSelect from "react-select/creatable";
-import { PORTS_BY_COUNTRY } from "@/constants/portsData";
-import { getAlpha2Code } from "@/lib/countryUtils";
+import React, { useEffect, useMemo, useState } from "react";
+import Select from "react-select";
+import { portsApi } from "@/api/ports.api";
+import { getPortLocationSelectOptions } from "@/modules/logistics/utils/portMasterLocations";
 
 export default function PortSelector({ value, onChange, label, placeholder, isView, error, countryName }) {
   const lbl = "block text-[11px] font-semibold text-gray-600 mb-1.5";
   const inp = "w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-gray-50/50 text-gray-700 transition-all";
   const err = "text-[10px] text-red-500 mt-1";
 
-  // Resolve country code from country name
-  const selectedCountryCode = useMemo(() => {
-    if (!countryName) return "";
-    return getAlpha2Code(countryName);
-  }, [countryName]);
-
-  // Load and map ports for the selected country
-  const filteredPorts = useMemo(() => {
-    if (!selectedCountryCode) return [];
-    const ports = PORTS_BY_COUNTRY[selectedCountryCode] || [];
-    return ports
-      .map((p) => ({
-        value: p.name,
-        label: `${p.name} (${p.code})`,
-        code: p.code,
-        countryCode: selectedCountryCode,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [selectedCountryCode]);
-
-  const [inputValue, setInputValue] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-
-  // Debounce search input by 200ms
+  const [portMasterRecords, setPortMasterRecords] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState("");
   useEffect(() => {
-    const handler = setTimeout(() => {
-      setSearchQuery(inputValue);
-    }, 200);
-    return () => clearTimeout(handler);
-  }, [inputValue]);
+    let active = true;
+    portsApi.getLocationOptions()
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Port Master location response is invalid");
+        }
+        if (active) setPortMasterRecords(response.data);
+      })
+      .catch((loadError) => {
+        console.error("Failed to load Port Master locations for port selector", loadError);
+        if (active) setLocationsError("Unable to load Port Master ports.");
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
-  // Compute search options (min length 2 if searching, or show first 50 results)
-  const options = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!selectedCountryCode) return [];
-    if (q.length < 2) {
-      return filteredPorts.slice(0, 50);
-    }
-    return filteredPorts
-      .filter(
-        (p) =>
-          p.value.toLowerCase().includes(q) ||
-          p.code.toLowerCase().includes(q)
-      )
-      .slice(0, 50);
-  }, [searchQuery, filteredPorts, selectedCountryCode]);
-
-  // Map value string to select option object
+  const options = useMemo(
+    () => getPortLocationSelectOptions(portMasterRecords, countryName, "sea"),
+    [portMasterRecords, countryName],
+  );
   const selectedOption = useMemo(() => {
     if (!value) return null;
-    const found = filteredPorts.find(
-      (p) => p.value.toLowerCase() === value.toLowerCase()
-    );
-    return found ? found : { value, label: value };
-  }, [value, filteredPorts]);
+    return options.find((option) => option.value.toLowerCase() === value.toLowerCase()) || null;
+  }, [value, options]);
 
   const selectStyles = {
     control: (base, state) => ({
@@ -88,14 +63,6 @@ export default function PortSelector({ value, onChange, label, placeholder, isVi
     }),
   };
 
-  const handleInputChange = (val, { action }) => {
-    if (action === "input-change") {
-      setInputValue(val);
-    } else if (action === "input-blur" || action === "menu-close") {
-      setInputValue("");
-    }
-  };
-
   if (isView) {
     return (
       <div>
@@ -108,26 +75,25 @@ export default function PortSelector({ value, onChange, label, placeholder, isVi
   return (
     <div>
       <label className={lbl}>{label}</label>
-      <CreatableSelect
+      <Select
         isClearable
+        isSearchable
         options={options}
         value={selectedOption}
         onChange={(val) => onChange(val ? val.value : "")}
-        onInputChange={handleInputChange}
-        inputValue={inputValue}
-        filterOption={() => true} // Already filtered inside useMemo
-        isDisabled={!countryName}
+        isLoading={locationsLoading}
+        isDisabled={!countryName || locationsLoading || Boolean(locationsError)}
         styles={selectStyles}
-        placeholder={!countryName ? "Select Country first" : placeholder || "Search port..."}
+        placeholder={
+          locationsError ||
+          (!countryName ? "Select Country first" : placeholder || "Search port...")
+        }
         menuPortalTarget={typeof document !== "undefined" ? document.body : null}
         menuPosition="fixed"
         className="text-xs"
-        formatCreateLabel={(inputValue) => `➕ Add Custom Port: "${inputValue}"`}
-        noOptionsMessage={() => {
-          if (!countryName) return "Select Country first";
-          return inputValue.trim().length < 2 ? "Type 2+ characters to search..." : "No ports found";
-        }}
+        noOptionsMessage={() => !countryName ? "Select Country first" : "No ports found"}
       />
+      {locationsError && <p className={err}>{locationsError}</p>}
       {error && <p className={err}>{error}</p>}
     </div>
   );

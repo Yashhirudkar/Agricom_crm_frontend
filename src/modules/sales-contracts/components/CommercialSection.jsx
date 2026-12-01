@@ -1,21 +1,25 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
-import { DollarSign, ChevronDown, Truck, Plane, Ship, Train, MapPin, Plus } from "lucide-react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { DollarSign, ChevronDown, Truck, Plane, Ship, Train, MapPin } from "lucide-react";
 import Select from "react-select";
-import CreatableSelect from "react-select/creatable";
-import AsyncSelect from "react-select/async";
-import AsyncCreatableSelect from "react-select/async-creatable";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   TRANSPORT_MODES,
   TRANSPORT_MODE_CONFIG,
-  getLocations,
-  saveCustomLocation,
 } from "../services/locationProvider";
-import CountrySelect from "@/components/common/CountrySelect";
-import { getAlpha2Code } from "@/lib/countryUtils";
+import { portsApi } from "@/api/ports.api";
+import {
+  getPortMasterCountryOptions,
+  getPortLocationSelectOptions,
+} from "@/modules/logistics/utils/portMasterLocations";
 import { getShipmentTypeShortForm } from "../utils/formatUtils";
 
+function findLocationOption(options, value) {
+  const normalizedValue = String(value || "").trim().toUpperCase();
+  return options.find(
+    (option) => option.value.trim().toUpperCase() === normalizedValue,
+  ) || null;
+}
 
 // ---------------------------------------------------------------------------
 // VirtualMenuList — reused from PartnerDrawer for large city dropdowns
@@ -119,68 +123,33 @@ const selectStyles = {
 // ---------------------------------------------------------------------------
 // LocationSelect — shared dropdown for all transport mode routing fields
 // ---------------------------------------------------------------------------
-function LocationSelect({ value, onChange, options, loadOptions, placeholder, isDisabled, isSearchable, hasError, onCreateCustom }) {
-  const combinedOptions = React.useMemo(() => {
-    if (!value) return options;
-    const exists = options.some((o) => o.value === value);
-    if (!exists) {
-      return [{ value, label: value }, ...options];
-    }
-    return options;
-  }, [options, value]);
-
-  const selectedOption = React.useMemo(() => {
-    if (!value) return null;
-    return combinedOptions.find((o) => o.value === value) || { value, label: value };
-  }, [combinedOptions, value]);
-
-  const selectProps = {
-    value: selectedOption,
-    onChange: (opt) => onChange(opt ? opt.value : ""),
-    placeholder,
-    isDisabled,
-    isClearable: true,
-    isSearchable,
-    styles: {
-      ...selectStyles,
-      menuPortal: (base) => ({ ...base, zIndex: 9999 }),
-      control: (base, state) => ({
-        ...selectStyles.control(base, state),
-        borderColor: hasError
-          ? "#fca5a5"
-          : state.isFocused
-            ? "#007aff"
-            : "#e5e7eb",
-      }),
-    },
-    components: { MenuList: VirtualMenuList },
-    noOptionsMessage: () =>
-      isDisabled ? "Select a country first" : "No options found",
-  };
-
-  const formatCreateLabel = (inputValue) => (
-    <div className="flex items-center text-[#007aff]">
-      <Plus className="h-4 w-4 mr-1.5 text-purple-600" />
-      Create "{inputValue}"
-    </div>
-  );
-
-  if (loadOptions) {
-    return (
-      <AsyncCreatableSelect
-        {...selectProps}
-        loadOptions={loadOptions}
-        defaultOptions
-        formatCreateLabel={formatCreateLabel}
-      />
-    );
-  }
-
+function LocationSelect({ value, onChange, options, placeholder, isDisabled, isSearchable, hasError }) {
+  const selectedOption = findLocationOption(options, value);
   return (
-    <CreatableSelect
-      {...selectProps}
-      options={combinedOptions}
-      formatCreateLabel={formatCreateLabel}
+    <Select
+      value={selectedOption}
+      onChange={(option) => onChange(option ? option.value : "")}
+      options={options}
+      placeholder={placeholder}
+      isDisabled={isDisabled}
+      isClearable
+      isSearchable={isSearchable}
+      styles={{
+        ...selectStyles,
+        menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+        control: (base, state) => ({
+          ...selectStyles.control(base, state),
+          borderColor: hasError
+            ? "#fca5a5"
+            : state.isFocused
+              ? "#007aff"
+              : "#e5e7eb",
+        }),
+      }}
+      components={{ MenuList: VirtualMenuList }}
+      noOptionsMessage={() =>
+        isDisabled ? "Select a country first" : "No options found"
+      }
     />
   );
 }
@@ -193,10 +162,6 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   const lbl = "block text-[11px] font-semibold text-gray-600 mb-1";
   const err = "text-[10px] text-red-500 mt-1";
 
-  // Resolve country ISO codes
-  const originCode = form.originCountry ? (getAlpha2Code(form.originCountry) || "") : "";
-  const destCode = form.destinationCountry ? (getAlpha2Code(form.destinationCountry) || "") : "";
-
   // Current transport modes
   const originTransportMode = form.originTransportMode || "sea";
   const destTransportMode = form.destinationTransportMode || "sea";
@@ -205,60 +170,51 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   const originConfig = TRANSPORT_MODE_CONFIG[originTransportMode] || TRANSPORT_MODE_CONFIG.sea;
   const destConfig = TRANSPORT_MODE_CONFIG[destTransportMode] || TRANSPORT_MODE_CONFIG.sea;
 
-  // Load location options asynchronously
-  const [originOptions, setOriginOptions] = useState([]);
-  const [destOptions, setDestOptions] = useState([]);
-
+  const [portMasterRecords, setPortMasterRecords] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState("");
   useEffect(() => {
     let active = true;
-    async function load() {
-      if (!originCode) {
-        setOriginOptions([]);
-        return;
-      }
-      try {
-        const opts = await getLocations({ countryCode: originCode, transportMode: originTransportMode, search: "" });
-        if (active) setOriginOptions(opts);
-      } catch (err) {
-        console.error(err);
-      }
-    }
-    load();
+    portsApi.getLocationOptions()
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Port Master location response is invalid");
+        }
+        if (active) setPortMasterRecords(response.data);
+      })
+      .catch((error) => {
+        console.error("Failed to load Port Master locations for Sales Contract", error);
+        if (active) setLocationsError("Unable to load Port Master locations.");
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
+      });
     return () => { active = false; };
-  }, [originCode, originTransportMode]);
+  }, []);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      if (!destCode) {
-        setDestOptions([]);
-        return;
-      }
-      try {
-        const opts = await getLocations({ countryCode: destCode, transportMode: destTransportMode, search: "" });
-        if (active) setDestOptions(opts);
-      } catch (err) {
-        console.error(err);
-      }
-    }
-    load();
-    return () => { active = false; };
-  }, [destCode, destTransportMode]);
+  const countryOptions = useMemo(
+    () => getPortMasterCountryOptions(portMasterRecords),
+    [portMasterRecords],
+  );
+  const originOptions = useMemo(
+    () => getPortLocationSelectOptions(portMasterRecords, form.originCountry, originTransportMode),
+    [portMasterRecords, form.originCountry, originTransportMode],
+  );
+  const destOptions = useMemo(
+    () => getPortLocationSelectOptions(portMasterRecords, form.destinationCountry, destTransportMode),
+    [portMasterRecords, form.destinationCountry, destTransportMode],
+  );
 
-  // Load options for AsyncSelect (Airports)
-  const loadOriginOptions = async (inputValue) => {
-    if (!originCode) return [];
-    return await getLocations({ countryCode: originCode, transportMode: originTransportMode, search: inputValue });
-  };
-
-  const loadDestOptions = async (inputValue) => {
-    if (!destCode) return [];
-    return await getLocations({ countryCode: destCode, transportMode: destTransportMode, search: inputValue });
+  const handleLocationCountryChange = (field, value) => {
+    setForm((current) => ({
+      ...current,
+      [field]: value || "",
+      [field === "originCountry" ? "originLocationName" : "destinationLocationName"]: "",
+    }));
   };
 
   // Transport mode icons
   const OriginTransportIcon = TRANSPORT_ICONS[originTransportMode] || Ship;
-  const DestTransportIcon = TRANSPORT_ICONS[destTransportMode] || Ship;
 
   // Handler: change origin transport mode → clear location
   const handleOriginTransportModeChange = (newMode) => {
@@ -274,24 +230,6 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
     setForm((f) => ({
       ...f,
       destinationTransportMode: newMode,
-      destinationLocationName: "",
-    }));
-  };
-
-  // Handler: change origin country → clear origin location
-  const handleOriginCountryChange = (countryName) => {
-    setForm((f) => ({
-      ...f,
-      originCountry: countryName || "",
-      originLocationName: "",
-    }));
-  };
-
-  // Handler: change destination country → clear destination location
-  const handleDestCountryChange = (countryName) => {
-    setForm((f) => ({
-      ...f,
-      destinationCountry: countryName || "",
       destinationLocationName: "",
     }));
   };
@@ -363,11 +301,19 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                     {form.originCountry || "—"}
                   </div>
                 ) : (
-                  <CountrySelect
-                    value={form.originCountry || ""}
-                    onChange={(val) => handleOriginCountryChange(val?.name || "")}
+                  <Select
+                    value={findLocationOption(countryOptions, form.originCountry)}
+                    onChange={(option) => handleLocationCountryChange("originCountry", option?.value)}
+                    options={countryOptions}
+                    placeholder={locationsError || (locationsLoading ? "Loading countries..." : "Select country")}
+                    isLoading={locationsLoading}
+                    isDisabled={Boolean(locationsError)}
+                    isSearchable
+                    isClearable
+                    styles={selectStyles}
                   />
                 )}
+                {locationsError && <p className={err}>{locationsError}</p>}
                 {errors.originCountry && <p className={err}>{errors.originCountry}</p>}
               </div>
 
@@ -382,22 +328,20 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                   </div>
                 ) : (
                   <LocationSelect
-                    key={`origin-${originCode}-${originTransportMode}`}
+                    key={`origin-${form.originCountry}-${originTransportMode}`}
                     value={form.originLocationName || ""}
                     onChange={(val) => setForm((f) => ({ ...f, originLocationName: val }))}
                     options={originOptions}
-                    loadOptions={loadOriginOptions}
-                    placeholder={originCode ? originConfig.originPlaceholder : originConfig.noCountryHint}
-                    isDisabled={!originCode}
+                    placeholder={form.originCountry ? originConfig.originPlaceholder : originConfig.noCountryHint}
+                    isDisabled={!form.originCountry || locationsLoading}
                     isSearchable={originConfig.isSearchable}
                     hasError={!!errors.originLocationName}
-                    onCreateCustom={(val) => saveCustomLocation(originCode, form.originCountry, originTransportMode, val)}
                   />
                 )}
                 {errors.originLocationName && (
                   <p className={err}>{errors.originLocationName}</p>
                 )}
-                {!originCode && !isView && (
+                {!form.originCountry && !isView && (
                   <p className="text-[10px] text-gray-400 mt-1">
                     {originConfig.noCountryHint}
                   </p>
@@ -492,9 +436,16 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                     {form.destinationCountry || "—"}
                   </div>
                 ) : (
-                  <CountrySelect
-                    value={form.destinationCountry || ""}
-                    onChange={(val) => handleDestCountryChange(val?.name || "")}
+                  <Select
+                    value={findLocationOption(countryOptions, form.destinationCountry)}
+                    onChange={(option) => handleLocationCountryChange("destinationCountry", option?.value)}
+                    options={countryOptions}
+                    placeholder={locationsError || (locationsLoading ? "Loading countries..." : "Select country")}
+                    isLoading={locationsLoading}
+                    isDisabled={Boolean(locationsError)}
+                    isSearchable
+                    isClearable
+                    styles={selectStyles}
                   />
                 )}
                 {errors.destinationCountry && (
@@ -515,28 +466,26 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                   </div>
                 ) : (
                   <LocationSelect
-                    key={`dest-${destCode}-${destTransportMode}-${isDeliveryPlaceRequired ? "editable" : "disabled"}`}
+                    key={`dest-${form.destinationCountry}-${destTransportMode}-${isDeliveryPlaceRequired ? "editable" : "disabled"}`}
                     value={!isDeliveryPlaceRequired ? "" : (form.destinationLocationName || "")}
                     onChange={(val) => setForm((f) => ({ ...f, destinationLocationName: val, deliveryPlace: val }))}
                     options={destOptions}
-                    loadOptions={loadDestOptions}
                     placeholder={
                       !isDeliveryPlaceRequired
                         ? "Not applicable for this Shipment Type"
-                        : destCode
+                        : form.destinationCountry
                           ? destConfig.destPlaceholder
                           : destConfig.noDestCountryHint
                     }
-                    isDisabled={!destCode || !isDeliveryPlaceRequired}
+                    isDisabled={!form.destinationCountry || locationsLoading || !isDeliveryPlaceRequired}
                     isSearchable={destConfig.isSearchable}
                     hasError={isDeliveryPlaceRequired && !!errors.destinationLocationName}
-                    onCreateCustom={(val) => saveCustomLocation(destCode, form.destinationCountry, destTransportMode, val)}
                   />
                 )}
                 {errors.destinationLocationName && isDeliveryPlaceRequired && (
                   <p className={err}>{errors.destinationLocationName}</p>
                 )}
-                {!destCode && !isView && isDeliveryPlaceRequired && (
+                {!form.destinationCountry && !isView && isDeliveryPlaceRequired && (
                   <p className="text-[10px] text-gray-400 mt-1">
                     {destConfig.noDestCountryHint}
                   </p>

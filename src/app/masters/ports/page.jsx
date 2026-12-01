@@ -94,6 +94,7 @@ export default function PortMasterPage() {
   const [formCountryId, setFormCountryId] = useState("");
   const [formCountryName, setFormCountryName] = useState("");
   const [formCustomCountryName, setFormCustomCountryName] = useState("");
+  const [formCityName, setFormCityName] = useState("");
   const [formPortName, setFormPortName] = useState("");
   const [formPortCode, setFormPortCode] = useState("");
   const [formUnlocode, setFormUnlocode] = useState("");
@@ -177,6 +178,7 @@ export default function PortMasterPage() {
     setFormCountryId("");
     setFormCountryName("");
     setFormCustomCountryName("");
+    setFormCityName("");
     setFormPortName("");
     setFormPortCode("");
     setFormUnlocode("");
@@ -193,6 +195,7 @@ export default function PortMasterPage() {
     setFormCountryId(port.countryId ? String(port.countryId) : "");
     setFormCountryName(cName);
     setFormCustomCountryName("");
+    setFormCityName(port.cityName || "");
     setFormPortName(port.portName || "");
     setFormPortCode(port.portCode || "");
     setFormUnlocode(port.unlocode || "");
@@ -236,6 +239,7 @@ export default function PortMasterPage() {
       const payload = {
         countryId: formCountryId ? Number(formCountryId) : undefined,
         countryName: !formCountryId ? resolvedCountryName : undefined,
+        cityName: formCityName.trim() || null,
         portName: formPortName.trim(),
         portCode: formPortCode.trim() || undefined,
         unlocode: formUnlocode.trim() || undefined,
@@ -659,6 +663,7 @@ export default function PortMasterPage() {
               <thead>
                 <tr className="sticky top-0 bg-[#F8FAFC] border-b border-[#E5E7EB] text-[11px] font-bold text-gray-600 uppercase tracking-wider">
                   <th className="py-3.5 px-5">Country</th>
+                  <th className="py-3.5 px-5">City</th>
                   <th className="py-3.5 px-5">Port Name</th>
                   <th className="py-3.5 px-5">UNLOCODE</th>
                   <th className="py-3.5 px-5">Port Type</th>
@@ -670,14 +675,14 @@ export default function PortMasterPage() {
               <tbody className="text-xs divide-y divide-[#E5E7EB]/60">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-14 text-center text-gray-400">
+                    <td colSpan={8} className="py-14 text-center text-gray-400">
                       <RefreshCw className="w-6 h-6 mx-auto animate-spin mb-2 text-[#0F766E]" />
                       Loading port records...
                     </td>
                   </tr>
                 ) : ports.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-14 text-center text-gray-400">
+                    <td colSpan={8} className="py-14 text-center text-gray-400">
                       <Anchor className="w-8 h-8 mx-auto mb-2 text-gray-300" />
                       No ports found matching your criteria.
                     </td>
@@ -702,6 +707,10 @@ export default function PortMasterPage() {
                             </span>
                             <span className="font-semibold text-gray-900">{countryName}</span>
                           </div>
+                        </td>
+
+                        <td className="py-3.5 px-5 whitespace-nowrap text-gray-700">
+                          {port.cityName || "—"}
                         </td>
 
                         {/* Port Name & Code */}
@@ -941,8 +950,19 @@ export default function PortMasterPage() {
                   />
                 </div>
 
-                {/* Port Name & Port Code */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                      City (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Almaty"
+                      value={formCityName}
+                      onChange={(e) => setFormCityName(e.target.value)}
+                      className="w-full h-10 px-3 text-xs bg-white border border-[#E5E7EB] rounded-xl text-gray-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-[#0F766E]"
+                    />
+                  </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                       Port Name <span className="text-rose-500">*</span>
@@ -956,7 +976,10 @@ export default function PortMasterPage() {
                       required
                     />
                   </div>
+                </div>
 
+                {/* Port Code */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-gray-700 mb-1">
                       Port Code (Optional)
@@ -1185,6 +1208,12 @@ export default function PortMasterPage() {
                     </span>
                   </div>
                   <div className="px-4 py-3 flex justify-between">
+                    <span className="text-gray-500">City:</span>
+                    <span className="font-semibold text-gray-900">
+                      {selectedPortDetails.cityName || "—"}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex justify-between">
                     <span className="text-gray-500">Port Name:</span>
                     <span className="font-semibold text-gray-900">
                       {selectedPortDetails.portName}
@@ -1383,7 +1412,7 @@ export default function PortMasterPage() {
                     {importFile ? importFile.name : "Click to select or drag & drop Excel file"}
                   </span>
                   <span className="text-[10px] text-gray-400">
-                    Expected columns: Country, Port Name, UNLOCODE, Port Type, Shipping Line
+                    Expected columns: Country, City, Port Name, UNLOCODE, Port Type, Shipping Line
                   </span>
                 </label>
               </div>

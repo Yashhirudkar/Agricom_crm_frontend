@@ -7,6 +7,11 @@ export const portsApi = {
     return res.data;
   },
 
+  getLocationOptions: async () => {
+    const res = await axiosClient.get("/masters/countries/location-options");
+    return res.data;
+  },
+
   getPortById: async (id) => {
     const res = await axiosClient.get(`/masters/ports/${id}`);
     return res.data;

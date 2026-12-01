@@ -2,29 +2,53 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Save, AlertCircle, PackageOpen, Plus, Trash2 } from "lucide-react";
 import SearchablePartnerSelect from "@/components/common/SearchablePartnerSelect";
+import CountrySelect from "@/components/common/CountrySelect";
 import axiosClient from "@/lib/axios";
 import Select from "react-select";
 import CreatableSelect from "react-select/creatable";
 import {
-  getCountryOptions,
-  getCityOptions,
-  getPlaceOptions,
-  getZipCodeOptions,
   parseRouteLocation,
   formatOriginLocation,
   formatDestinationLocation,
-  addCustomLocationItem,
 } from "@/constants/routeLocationsData";
+import {
+  getPortCityOptions,
+  getPortOptions,
+} from "@/modules/logistics/utils/portMasterLocations";
+import { getAlpha2Code } from "@/lib/countryUtils";
 import { useCurrencyMaster } from "@/modules/enquiries/hooks/useCurrencyMaster";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import useFinalizationLock from "@/hooks/useFinalizationLock";
 import CompletedBadge from "@/components/badges/CompletedBadge";
+
+function parseDirectRouteLocation(value, knownLocations = []) {
+  const parsed = parseRouteLocation(value);
+  if (!parsed.country && !parsed.city && parsed.place && getAlpha2Code(parsed.place)) {
+    return { ...parsed, country: parsed.place, place: "" };
+  }
+  if (
+    !parsed.city &&
+    parsed.place &&
+    parsed.country &&
+    knownLocations.some(
+      (location) =>
+        location.countryName?.trim().toUpperCase() === parsed.country.trim().toUpperCase() &&
+        location.cityName?.trim().toUpperCase() === parsed.place.trim().toUpperCase(),
+    )
+  ) {
+    return { ...parsed, city: parsed.place, place: "" };
+  }
+  return parsed;
+}
 
 export default function DirectFreightQuoteDrawer({
   isOpen,
   onClose,
   onSave,
   quote = null,
+  locationRecords = [],
+  locationsLoading = false,
+  savedQuoteLocationRecords = { origin: [], destination: [] },
 }) {
   useEscapeKey(onClose, isOpen);
 
@@ -76,6 +100,31 @@ export default function DirectFreightQuoteDrawer({
     }));
   }, [currencies]);
 
+  const originLocationRecords = useMemo(
+    () => [
+      ...locationRecords,
+      ...(savedQuoteLocationRecords.origin || []),
+      ...routes.map((route) => ({
+        countryName: route.originCountry,
+        cityName: route.originCity,
+        portName: route.originPlace,
+      })),
+    ],
+    [locationRecords, savedQuoteLocationRecords.origin, routes],
+  );
+  const destinationLocationRecords = useMemo(
+    () => [
+      ...locationRecords,
+      ...(savedQuoteLocationRecords.destination || []),
+      ...routes.map((route) => ({
+        countryName: route.destCountry,
+        cityName: route.destCity,
+        portName: route.destPlace,
+      })),
+    ],
+    [locationRecords, savedQuoteLocationRecords.destination, routes],
+  );
+
   const reactSelectStyles = {
     control: (base, state) => ({
       ...base,
@@ -114,9 +163,6 @@ export default function DirectFreightQuoteDrawer({
     }),
     menuPortal: (base) => ({ ...base, zIndex: 9999 }),
   };
-
-  const [customLocsVersion, setCustomLocsVersion] = useState(0);
-  const countryOptions = useMemo(() => getCountryOptions(), [customLocsVersion]);
 
   const locationSelectStyles = {
     ...reactSelectStyles,
@@ -183,8 +229,14 @@ export default function DirectFreightQuoteDrawer({
         setProductId(quote.productId || "");
         if (quote.freightRoutes && quote.freightRoutes.length > 0) {
           setRoutes(quote.freightRoutes.map(r => {
-            const origParsed = parseRouteLocation(r.origin || "");
-            const destParsed = parseRouteLocation(r.destination || "");
+            const origParsed = parseDirectRouteLocation(r.origin || "", [
+              ...locationRecords,
+              ...(savedQuoteLocationRecords.origin || []),
+            ]);
+            const destParsed = parseDirectRouteLocation(r.destination || "", [
+              ...locationRecords,
+              ...(savedQuoteLocationRecords.destination || []),
+            ]);
             return {
               origin: r.origin || "",
               destination: r.destination || "",
@@ -212,8 +264,14 @@ export default function DirectFreightQuoteDrawer({
           // Legacy mapping
           const orig = quote.origin || quote.loadingPoint || "";
           const dest = quote.destination || "";
-          const origParsed = parseRouteLocation(orig);
-          const destParsed = parseRouteLocation(dest);
+          const origParsed = parseDirectRouteLocation(orig, [
+            ...locationRecords,
+            ...(savedQuoteLocationRecords.origin || []),
+          ]);
+          const destParsed = parseDirectRouteLocation(dest, [
+            ...locationRecords,
+            ...(savedQuoteLocationRecords.destination || []),
+          ]);
           setRoutes([{
             origin: orig,
             destination: dest,
@@ -264,7 +322,7 @@ export default function DirectFreightQuoteDrawer({
       }
       setError("");
     }
-  }, [isOpen, quote]);
+  }, [isOpen, quote, locationRecords, savedQuoteLocationRecords]);
 
   const handleAddRoute = () => {
     setRoutes([...routes, {
@@ -317,14 +375,6 @@ export default function DirectFreightQuoteDrawer({
       targetRoute.originPlace = upperVal;
     }
 
-    if (targetRoute.originCountry || targetRoute.originCity || targetRoute.originPlace) {
-      addCustomLocationItem({
-        country: targetRoute.originCountry,
-        city: targetRoute.originCity,
-        place: targetRoute.originPlace,
-      });
-    }
-
     targetRoute.origin = formatOriginLocation({
       country: targetRoute.originCountry,
       city: targetRoute.originCity,
@@ -333,7 +383,6 @@ export default function DirectFreightQuoteDrawer({
 
     newRoutes[routeIndex] = targetRoute;
     setRoutes(newRoutes);
-    setCustomLocsVersion((v) => v + 1);
   };
 
   const updateDestField = (routeIndex, field, value) => {
@@ -345,28 +394,13 @@ export default function DirectFreightQuoteDrawer({
       targetRoute.destCountry = upperVal;
       targetRoute.destCity = "";
       targetRoute.destPlace = "";
-      targetRoute.destZip = "";
     } else if (field === "destCity") {
       targetRoute.destCity = upperVal;
       targetRoute.destPlace = "";
-      targetRoute.destZip = "";
     } else if (field === "destPlace") {
       targetRoute.destPlace = upperVal;
-      const zips = getZipCodeOptions(targetRoute.destCountry, targetRoute.destCity, upperVal);
-      if (zips.length === 1 && !targetRoute.destZip) {
-        targetRoute.destZip = zips[0].value;
-      }
     } else if (field === "destZip") {
       targetRoute.destZip = (value || "").toUpperCase();
-    }
-
-    if (targetRoute.destCountry || targetRoute.destCity || targetRoute.destPlace || targetRoute.destZip) {
-      addCustomLocationItem({
-        country: targetRoute.destCountry,
-        city: targetRoute.destCity,
-        place: targetRoute.destPlace,
-        zipCode: targetRoute.destZip,
-      });
     }
 
     targetRoute.destination = formatDestinationLocation({
@@ -378,7 +412,6 @@ export default function DirectFreightQuoteDrawer({
 
     newRoutes[routeIndex] = targetRoute;
     setRoutes(newRoutes);
-    setCustomLocsVersion((v) => v + 1);
   };
 
   const updateRate = (routeIndex, rateIndex, field, value) => {
@@ -413,6 +446,7 @@ export default function DirectFreightQuoteDrawer({
           }) || route.destination || ""
         ).trim().toUpperCase();
 
+        if (!route.originCountry?.trim()) throw new Error("Origin Country is required for all routes.");
         if (!originVal) throw new Error("Origin is required for all routes.");
         if (!route.destCountry?.trim()) throw new Error("Destination Country is required for all routes.");
         if (!destVal) throw new Error("Destination is required for all routes.");
@@ -557,33 +591,26 @@ export default function DirectFreightQuoteDrawer({
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div>
                             <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Country *</label>
-                            <CreatableSelect
+                            <CountrySelect
+                              value={route.originCountry}
+                              onChange={(selected) => updateOriginField(routeIdx, "originCountry", selected?.name || "")}
                               isDisabled={isReadOnly}
-                              isClearable
-                              options={countryOptions}
-                              value={route.originCountry ? { value: route.originCountry, label: route.originCountry } : null}
-                              onChange={(sel) => updateOriginField(routeIdx, "originCountry", sel ? sel.value : "")}
-                              onCreateOption={(val) => updateOriginField(routeIdx, "originCountry", val)}
                               placeholder="SELECT COUNTRY..."
-                              noOptionsMessage={() => "No locations found"}
-                              formatCreateLabel={(val) => `ADD "${val.toUpperCase()}"`}
-                              styles={locationSelectStyles}
-                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                             />
                           </div>
 
                           <div>
                             <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">City *</label>
                             <CreatableSelect
-                              isDisabled={isReadOnly}
+                              isDisabled={isReadOnly || locationsLoading || !route.originCountry}
                               isClearable
-                              options={getCityOptions(route.originCountry, route.originCity)}
+                              isSearchable
+                              options={getPortCityOptions(originLocationRecords, route.originCountry)}
                               value={route.originCity ? { value: route.originCity, label: route.originCity } : null}
                               onChange={(sel) => updateOriginField(routeIdx, "originCity", sel ? sel.value : "")}
-                              onCreateOption={(val) => updateOriginField(routeIdx, "originCity", val)}
+                              formatCreateLabel={(input) => `+ Add "${input}"`}
                               placeholder={route.originCountry ? "SELECT CITY..." : "SELECT COUNTRY FIRST"}
-                              noOptionsMessage={() => "No locations found"}
-                              formatCreateLabel={(val) => `ADD "${val.toUpperCase()}"`}
+                              noOptionsMessage={() => locationsLoading ? "Loading cities..." : "Type a city name to add it"}
                               styles={locationSelectStyles}
                               menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                             />
@@ -592,15 +619,15 @@ export default function DirectFreightQuoteDrawer({
                           <div>
                             <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Place / Port *</label>
                             <CreatableSelect
-                              isDisabled={isReadOnly}
+                              isDisabled={isReadOnly || locationsLoading || !route.originCity}
                               isClearable
-                              options={getPlaceOptions(route.originCountry, route.originCity, route.originPlace)}
+                              isSearchable
+                              options={getPortOptions(originLocationRecords, route.originCountry, route.originCity)}
                               value={route.originPlace ? { value: route.originPlace, label: route.originPlace } : null}
                               onChange={(sel) => updateOriginField(routeIdx, "originPlace", sel ? sel.value : "")}
-                              onCreateOption={(val) => updateOriginField(routeIdx, "originPlace", val)}
+                              formatCreateLabel={(input) => `+ Add "${input}"`}
                               placeholder={route.originCity ? "SELECT PLACE / PORT..." : "SELECT CITY FIRST"}
-                              noOptionsMessage={() => "No locations found"}
-                              formatCreateLabel={(val) => `ADD "${val.toUpperCase()}"`}
+                              noOptionsMessage={() => locationsLoading ? "Loading places..." : "Type a place / port name to add it"}
                               styles={locationSelectStyles}
                               menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                             />
@@ -608,11 +635,11 @@ export default function DirectFreightQuoteDrawer({
                         </div>
                       </div>
 
-                      {/* ─── Destination Section: 4 Dependent Fields ────────────────── */}
+                      {/* ─── Destination Section: 3 Location Fields + Independent ZIP ─ */}
                       <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
                         <div className="flex items-center justify-between">
                           <label className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-indigo-500"></span> Destination (Country → City → Place → ZIP)
+                            <span className="h-2 w-2 rounded-full bg-indigo-500"></span> Destination (Country → City → Place / Port; ZIP independent)
                           </label>
                           {route.destination && (
                             <span className="text-[10px] font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded uppercase tracking-tight truncate max-w-[320px]">
@@ -624,40 +651,45 @@ export default function DirectFreightQuoteDrawer({
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                           <div>
                             <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Country <span className="text-red-500">*</span></label>
-                            <Select
+                            <CountrySelect
+                              value={route.destCountry}
+                              onChange={(selected) => updateDestField(routeIdx, "destCountry", selected?.name || "")}
                               isDisabled={isReadOnly}
-                              isClearable
-                              options={countryOptions}
-                              value={route.destCountry ? { value: route.destCountry, label: route.destCountry } : null}
-                              onChange={(sel) => updateDestField(routeIdx, "destCountry", sel ? sel.value : "")}
                               placeholder="SELECT COUNTRY..."
-                              noOptionsMessage={() => "No countries found"}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">City</label>
+                            <CreatableSelect
+                              isDisabled={isReadOnly || locationsLoading || !route.destCountry}
+                              isClearable
+                              isSearchable
+                              options={getPortCityOptions(destinationLocationRecords, route.destCountry)}
+                              value={route.destCity ? { value: route.destCity, label: route.destCity } : null}
+                              onChange={(sel) => updateDestField(routeIdx, "destCity", sel ? sel.value : "")}
+                              formatCreateLabel={(input) => `+ Add "${input}"`}
+                              placeholder={route.destCountry ? "SELECT CITY..." : "SELECT COUNTRY FIRST"}
+                              noOptionsMessage={() => locationsLoading ? "Loading cities..." : "Type a city name to add it"}
                               styles={locationSelectStyles}
                               menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">City</label>
-                            <input
-                              type="text"
-                              disabled={isReadOnly}
-                              value={route.destCity || ""}
-                              onChange={(e) => updateDestField(routeIdx, "destCity", e.target.value.toUpperCase())}
-                              placeholder="ENTER CITY..."
-                              className="w-full h-[34px] px-2.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 bg-white placeholder:text-slate-400 placeholder:font-normal uppercase focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:cursor-not-allowed transition-colors"
-                            />
-                          </div>
-
-                          <div>
                             <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Place / Port</label>
-                            <input
-                              type="text"
-                              disabled={isReadOnly}
-                              value={route.destPlace || ""}
-                              onChange={(e) => updateDestField(routeIdx, "destPlace", e.target.value.toUpperCase())}
-                              placeholder="ENTER PLACE / PORT..."
-                              className="w-full h-[34px] px-2.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 bg-white placeholder:text-slate-400 placeholder:font-normal uppercase focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:cursor-not-allowed transition-colors"
+                            <CreatableSelect
+                              isDisabled={isReadOnly || locationsLoading || !route.destCity}
+                              isClearable
+                              isSearchable
+                              options={getPortOptions(destinationLocationRecords, route.destCountry, route.destCity)}
+                              value={route.destPlace ? { value: route.destPlace, label: route.destPlace } : null}
+                              onChange={(sel) => updateDestField(routeIdx, "destPlace", sel ? sel.value : "")}
+                              formatCreateLabel={(input) => `+ Add "${input}"`}
+                              placeholder={route.destCity ? "SELECT PLACE / PORT..." : "SELECT CITY FIRST"}
+                              noOptionsMessage={() => locationsLoading ? "Loading places..." : "Type a place / port name to add it"}
+                              styles={locationSelectStyles}
+                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
                             />
                           </div>
 

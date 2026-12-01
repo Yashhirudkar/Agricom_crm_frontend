@@ -5,6 +5,7 @@ export const logisticsApi = {
   hideEnquiry: (enquiryId) => axiosClient.post(`/logistics/enquiry/${enquiryId}/hide`),
   unhideEnquiry: (enquiryId) => axiosClient.delete(`/logistics/enquiry/${enquiryId}/hide`),
   getAllFreightQuotes: (params) => axiosClient.get("/logistics/quotes", { params }),
+  getDirectQuoteLocationOptions: () => axiosClient.get("/logistics/quotes/location-options"),
   getDetails: (enquiryId, shipmentId) => axiosClient.get(`/logistics/enquiry/${enquiryId}`, { params: shipmentId ? { shipmentId } : {} }),
   getShipmentWorkspace: (shipmentId) => axiosClient.get(`/logistics/shipments/${shipmentId}/workspace`),
   addFreightQuote: (id, data) => axiosClient.post(`/logistics/${id}/quotes`, data),

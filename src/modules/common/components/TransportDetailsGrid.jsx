@@ -1,13 +1,19 @@
 "use client";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { isFreightRequiredForIncoterm } from "@/modules/shipments/utils/incotermFreight";
 import { getShipmentTypeShortForm } from "@/modules/sales-contracts/utils/formatUtils";
+import { portsApi } from "@/api/ports.api";
 import {
-  getCountryOptions,
   parseRouteLocation,
   formatDestinationLocation,
 } from "@/constants/routeLocationsData";
+import {
+  getPortCountryOptions,
+  getPortCityOptions,
+  getPortOptions,
+} from "@/modules/logistics/utils/portMasterLocations";
 
 /**
  * Repeatable Transport Details Grid
@@ -20,6 +26,28 @@ export default function TransportDetailsGrid({
   isView = false,
   error = null,
 }) {
+  const [locationRecords, setLocationRecords] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(!isView);
+
+  useEffect(() => {
+    if (isView) return undefined;
+    let active = true;
+    portsApi.getLocationOptions()
+      .then((response) => {
+        if (active) setLocationRecords(response?.data || []);
+      })
+      .catch((err) => {
+        console.error("Failed to load Port Master locations", err);
+        toast.error("Failed to load Port Master location options.");
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isView]);
+
   const handleAddRoute = () => {
     if (isView) return;
     const newSeq = (routes?.length || 0) + 1;
@@ -59,12 +87,18 @@ export default function TransportDetailsGrid({
         ...r,
         [field]: value,
       };
+      if (field === "destinationCountry") {
+        next.destinationCity = "";
+        next.destinationPlace = "";
+      } else if (field === "destinationCity") {
+        next.destinationPlace = "";
+      }
       if (field.startsWith("destination")) {
         next.destination = formatDestinationLocation({
-          country: field === "destinationCountry" ? value : (next.destinationCountry || parsedDestination.country),
-          city: field === "destinationCity" ? value : (next.destinationCity || parsedDestination.city),
-          place: field === "destinationPlace" ? value : (next.destinationPlace || parsedDestination.place),
-          zipCode: field === "destinationZipCode" ? value : (next.destinationZipCode || parsedDestination.zipCode),
+          country: next.destinationCountry || (field === "destinationCountry" ? "" : parsedDestination.country),
+          city: next.destinationCity || (field === "destinationCountry" || field === "destinationCity" ? "" : parsedDestination.city),
+          place: next.destinationPlace || (field === "destinationCountry" || field === "destinationCity" || field === "destinationPlace" ? "" : parsedDestination.place),
+          zipCode: next.destinationZipCode || (field === "destinationZipCode" ? "" : parsedDestination.zipCode),
         });
       }
       return next;
@@ -206,36 +240,45 @@ export default function TransportDetailsGrid({
                         <div className="grid grid-cols-4 gap-1.5 min-w-[360px]">
                           <select
                             value={destinationCountry}
+                            disabled={locationsLoading}
                             onChange={(e) =>
                               handleFieldChange(idx, "destinationCountry", e.target.value.toUpperCase())
                             }
                             className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium"
                           >
                             <option value="">Country *</option>
-                            {getCountryOptions(destinationCountry).map((country) => (
+                            {getPortCountryOptions(locationRecords).map((country) => (
                               <option key={country.value} value={country.value}>
                                 {country.label}
                               </option>
                             ))}
                           </select>
-                          <input
-                            type="text"
+                          <select
                             value={destinationCity}
+                            disabled={locationsLoading || !destinationCountry}
                             onChange={(e) =>
                               handleFieldChange(idx, "destinationCity", e.target.value.toUpperCase())
                             }
-                            placeholder="City"
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all placeholder:text-gray-300 uppercase"
-                          />
-                          <input
-                            type="text"
+                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium disabled:bg-slate-50"
+                          >
+                            <option value="">City</option>
+                            {getPortCityOptions(locationRecords, destinationCountry).map((city) => (
+                              <option key={city.value} value={city.value}>{city.label}</option>
+                            ))}
+                          </select>
+                          <select
                             value={destinationPlace}
+                            disabled={locationsLoading || !destinationCity}
                             onChange={(e) =>
                               handleFieldChange(idx, "destinationPlace", e.target.value.toUpperCase())
                             }
-                            placeholder="Place"
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all placeholder:text-gray-300 uppercase"
-                          />
+                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium disabled:bg-slate-50"
+                          >
+                            <option value="">Place</option>
+                            {getPortOptions(locationRecords, destinationCountry, destinationCity).map((place) => (
+                              <option key={place.value} value={place.value}>{place.label}</option>
+                            ))}
+                          </select>
                           <input
                             type="text"
                             value={destinationZipCode}
@@ -309,4 +352,3 @@ export default function TransportDetailsGrid({
     </div>
   );
 }
-

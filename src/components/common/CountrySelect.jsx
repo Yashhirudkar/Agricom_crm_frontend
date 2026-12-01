@@ -7,7 +7,7 @@ import {
   COUNTRY_ALIASES,
 } from "@/lib/countryUtils";
 
-export default function CountrySelect({ value, onChange, error, className, placeholder = "Search country..." }) {
+export default function CountrySelect({ value, onChange, error, className, isDisabled = false, placeholder = "Search country..." }) {
   const [inputValue, setInputValue] = useState("");
   const [customCountries, setCustomCountries] = useState([]);
 
@@ -169,6 +169,7 @@ export default function CountrySelect({ value, onChange, error, className, place
       onInputChange={handleInputChange}
       inputValue={inputValue}
       filterOption={() => true}
+      isDisabled={isDisabled}
       menuPortalTarget={typeof document !== "undefined" ? document.body : null}
       menuPosition="fixed"
       styles={customStyles}

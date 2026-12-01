@@ -22,14 +22,16 @@ function formatClosedDate(dateStr) {
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Package, ChevronDown, Search, X, Loader2 } from "lucide-react";
-import { PORTS_BY_COUNTRY } from "@/constants/portsData";
-import CountrySelect from "@/components/common/CountrySelect";
-import { getAlpha2Code } from "@/lib/countryUtils";
+import Select from "react-select";
 import axiosClient from "@/lib/axios";
+import { portsApi } from "@/api/ports.api";
+import {
+  getPortMasterCountryOptions,
+  getPortLocationSelectOptions,
+} from "@/modules/logistics/utils/portMasterLocations";
 
 export default function EnquiryDetailsSection({ form, setForm, errors, masters = {}, isView, isEdit = false }) {
   const {
-    countries = [],
     partnerRoles = [],
     products = [],
     packingTypes = [],
@@ -48,6 +50,28 @@ export default function EnquiryDetailsSection({ form, setForm, errors, masters =
   const [selectedPartnerName, setSelectedPartnerName] = useState("");
   const [partnerTurnoverHasMasterValue, setPartnerTurnoverHasMasterValue] = useState(false);
   const partnerDropdownRef = useRef(null);
+  const [portMasterRecords, setPortMasterRecords] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    portsApi.getLocationOptions()
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Port Master location response is invalid");
+        }
+        if (active) setPortMasterRecords(response.data);
+      })
+      .catch((error) => {
+        console.error("Failed to load Port Master locations for Enquiry", error);
+        if (active) setLocationsError("Unable to load Port Master locations.");
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   // States for broker selection
   const [brokerOptions, setBrokerOptions] = useState([]);
@@ -220,9 +244,17 @@ export default function EnquiryDetailsSection({ form, setForm, errors, masters =
   }, [partnerRoles, form.brokerRoleId]);
 
 
-  // Port logic based on Origin Country
-  const originCode = form.originCountry ? (getAlpha2Code(form.originCountry) || "") : "";
-  const originPorts = PORTS_BY_COUNTRY[originCode] || [];
+  const countryOptions = React.useMemo(
+    () => getPortMasterCountryOptions(portMasterRecords),
+    [portMasterRecords],
+  );
+  const originPorts = React.useMemo(
+    () => getPortLocationSelectOptions(portMasterRecords, form.originCountry, "sea"),
+    [portMasterRecords, form.originCountry],
+  );
+  const selectedCountryOption = countryOptions.find(
+    (option) => option.value.toUpperCase() === String(form.originCountry || "").trim().toUpperCase(),
+  ) || null;
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
@@ -544,13 +576,39 @@ export default function EnquiryDetailsSection({ form, setForm, errors, masters =
               {form.originCountry || "—"}
             </div>
           ) : (
-            <CountrySelect
-              value={form.originCountry || ""}
-              onChange={(val) => {
-                setForm(f => ({ ...f, originCountry: val?.name || "", podPort: "" }));
+            <Select
+              value={selectedCountryOption}
+              onChange={(option) => {
+                setForm(f => ({ ...f, originCountry: option?.value || "", podPort: "" }));
               }}
+              options={countryOptions}
+              isLoading={locationsLoading}
+              isDisabled={Boolean(locationsError)}
+              isSearchable
+              isClearable
+              placeholder={locationsError || (locationsLoading ? "Loading countries..." : "Search country...")}
+              styles={{
+                control: (base, state) => ({
+                  ...base,
+                  borderColor: state.isFocused ? "#007aff" : "#e5e7eb",
+                  borderRadius: "0.75rem",
+                  fontSize: "12px",
+                  boxShadow: "none",
+                  minHeight: "38px",
+                }),
+                option: (base, state) => ({
+                  ...base,
+                  backgroundColor: state.isSelected ? "#007aff" : state.isFocused ? "#eff6ff" : "#fff",
+                  color: state.isSelected ? "#fff" : "#111827",
+                  fontSize: "12px",
+                }),
+                menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+              }}
+              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+              menuPosition="fixed"
             />
           )}
+          {locationsError && <p className={err}>{locationsError}</p>}
         </div>
 
         {/* Port of Discharge (podPort) */}
@@ -560,12 +618,12 @@ export default function EnquiryDetailsSection({ form, setForm, errors, masters =
             <select
               value={form.podPort || ""}
               onChange={e => setForm(f => ({ ...f, podPort: e.target.value }))}
-              disabled={isView || !originCode}
+              disabled={isView || !form.originCountry || locationsLoading || Boolean(locationsError)}
               className={`${inp} appearance-none pr-8 disabled:opacity-60`}
             >
-              <option value="">{originCode ? "Select Port" : "Select Origin Country first"}</option>
-              {originPorts.map(p => (
-                <option key={p.code} value={p.name}>{p.name}</option>
+              <option value="">{form.originCountry ? "Select Port" : "Select Origin Country first"}</option>
+              {originPorts.map((port) => (
+                <option key={port.value} value={port.value}>{port.label}</option>
               ))}
             </select>
             <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400" />

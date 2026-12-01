@@ -3,6 +3,12 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useSelector } from "react-redux";
 import { selectActiveCompanyId } from "@/store/slices/companyContextSlice";
 import { logisticsApi } from "../services/logisticsApi";
+import { portsApi } from "@/api/ports.api";
+import {
+  getPortCountryOptions,
+  getPortCityOptions,
+  getPortOptions,
+} from "../utils/portMasterLocations";
 import {
   Package,
   Search,
@@ -187,11 +193,17 @@ export default function FreightManagementPage() {
   // Filter & pagination state
   const [search, setSearch] = useState("");
   const [businessReference, setBusinessReference] = useState("");
+  const [debouncedZipCodeFilter, setDebouncedZipCodeFilter] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [debouncedBusinessReference, setDebouncedBusinessReference] = useState("");
   const [productFilter, setProductFilter] = useState("all");
-  const [originFilter, setOriginFilter] = useState("all");
-  const [destinationFilter, setDestinationFilter] = useState("all");
+  const [originCountryFilter, setOriginCountryFilter] = useState("all");
+  const [originCityFilter, setOriginCityFilter] = useState("all");
+  const [originPlaceFilter, setOriginPlaceFilter] = useState("all");
+  const [destinationCountryFilter, setDestinationCountryFilter] = useState("all");
+  const [destinationCityFilter, setDestinationCityFilter] = useState("all");
+  const [destinationPlaceFilter, setDestinationPlaceFilter] = useState("all");
+  const [zipCodeFilter, setZipCodeFilter] = useState("");
   const [transportMode, setTransportMode] = useState("All");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -201,6 +213,53 @@ export default function FreightManagementPage() {
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortDir, setSortDir] = useState("DESC");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [locationRecords, setLocationRecords] = useState([]);
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [quoteLocationRecords, setQuoteLocationRecords] = useState({
+    origin: [],
+    destination: [],
+  });
+  const [quoteLocationsLoading, setQuoteLocationsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    portsApi.getLocationOptions()
+      .then((response) => {
+        if (active) setLocationRecords(response?.data || []);
+      })
+      .catch((err) => {
+        console.error("Failed to load Port Master locations", err);
+        if (active) toast.error("Failed to load Port Master location filters.");
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    logisticsApi.getDirectQuoteLocationOptions()
+      .then((response) => {
+        const options = response.data?.data;
+        if (!Array.isArray(options?.origin) || !Array.isArray(options?.destination)) {
+          throw new Error("Saved Direct Quote location response is invalid");
+        }
+        if (active) setQuoteLocationRecords(options);
+      })
+      .catch((err) => {
+        console.error("Failed to load saved Direct Quote location filters", err);
+        if (active) toast.error("Failed to load saved Direct Quote location filters.");
+      })
+      .finally(() => {
+        if (active) setQuoteLocationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
 
   // Modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -228,10 +287,32 @@ export default function FreightManagementPage() {
     return () => clearTimeout(t);
   }, [businessReference]);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedZipCodeFilter(zipCodeFilter.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [zipCodeFilter]);
+
   // Reset page on filter change
   useEffect(() => {
     setPage(1);
-  }, [transportMode, statusFilter, productFilter, originFilter, destinationFilter, dateFrom, dateTo, debouncedBusinessReference]);
+  }, [
+    transportMode,
+    statusFilter,
+    productFilter,
+    originCountryFilter,
+    originCityFilter,
+    originPlaceFilter,
+    destinationCountryFilter,
+    destinationCityFilter,
+    destinationPlaceFilter,
+    debouncedZipCodeFilter,
+    dateFrom,
+    dateTo,
+    debouncedBusinessReference,
+  ]);
 
   const [expandedQuotes, setExpandedQuotes] = useState(new Set());
 
@@ -361,45 +442,38 @@ export default function FreightManagementPage() {
     return Array.from(set).sort();
   }, [normalizedData]);
 
-  // Cascading dropdown options for Origin & Destination
-  const originOptions = useMemo(() => {
-    const set = new Set();
-    normalizedData.forEach((q) => {
-      const matchesDest = destinationFilter === "all" || q.normalizedRoutes?.some(r => r.destination === destinationFilter);
-      if (!matchesDest) return;
-
-      q.normalizedRoutes?.forEach(r => {
-        if (r.origin && r.origin !== "N/A" && r.origin !== "—") set.add(r.origin);
-      });
-    });
-    return Array.from(set).sort();
-  }, [normalizedData, destinationFilter]);
-
-  const destinationOptions = useMemo(() => {
-    const set = new Set();
-    normalizedData.forEach((q) => {
-      const matchesOrig = originFilter === "all" || q.normalizedRoutes?.some(r => r.origin === originFilter);
-      if (!matchesOrig) return;
-
-      q.normalizedRoutes?.forEach(r => {
-        if (r.destination && r.destination !== "N/A" && r.destination !== "—") set.add(r.destination);
-      });
-    });
-    return Array.from(set).sort();
-  }, [normalizedData, originFilter]);
-
-  // Auto-reset invalid dependent selections
-  useEffect(() => {
-    if (originFilter !== "all" && !originOptions.includes(originFilter)) {
-      setOriginFilter("all");
-    }
-  }, [originOptions, originFilter]);
-
-  useEffect(() => {
-    if (destinationFilter !== "all" && !destinationOptions.includes(destinationFilter)) {
-      setDestinationFilter("all");
-    }
-  }, [destinationOptions, destinationFilter]);
+  const originCountryOptions = useMemo(
+    () => getPortCountryOptions(quoteLocationRecords.origin),
+    [quoteLocationRecords.origin],
+  );
+  const destinationCountryOptions = useMemo(
+    () => getPortCountryOptions(quoteLocationRecords.destination),
+    [quoteLocationRecords.destination],
+  );
+  const originCityOptions = useMemo(
+    () => getPortCityOptions(quoteLocationRecords.origin, originCountryFilter === "all" ? "" : originCountryFilter),
+    [quoteLocationRecords.origin, originCountryFilter],
+  );
+  const originPlaceOptions = useMemo(
+    () => getPortOptions(
+      quoteLocationRecords.origin,
+      originCountryFilter === "all" ? "" : originCountryFilter,
+      originCityFilter === "all" ? "" : originCityFilter,
+    ),
+    [quoteLocationRecords.origin, originCountryFilter, originCityFilter],
+  );
+  const destinationCityOptions = useMemo(
+    () => getPortCityOptions(quoteLocationRecords.destination, destinationCountryFilter === "all" ? "" : destinationCountryFilter),
+    [quoteLocationRecords.destination, destinationCountryFilter],
+  );
+  const destinationPlaceOptions = useMemo(
+    () => getPortOptions(
+      quoteLocationRecords.destination,
+      destinationCountryFilter === "all" ? "" : destinationCountryFilter,
+      destinationCityFilter === "all" ? "" : destinationCityFilter,
+    ),
+    [quoteLocationRecords.destination, destinationCountryFilter, destinationCityFilter],
+  );
 
   // Fetch data
   const fetchData = useCallback(async () => {
@@ -414,8 +488,13 @@ export default function FreightManagementPage() {
         ...(debouncedSearch && { search: debouncedSearch }),
         ...(debouncedBusinessReference && { businessReference: debouncedBusinessReference }),
         ...(productFilter !== "all" && { product: productFilter }),
-        ...(originFilter !== "all" && { origin: originFilter }),
-        ...(destinationFilter !== "all" && { destination: destinationFilter }),
+        ...(originCountryFilter !== "all" && { originCountry: originCountryFilter }),
+        ...(originCityFilter !== "all" && { originCity: originCityFilter }),
+        ...(originPlaceFilter !== "all" && { originPlace: originPlaceFilter }),
+        ...(destinationCountryFilter !== "all" && { destinationCountry: destinationCountryFilter }),
+        ...(destinationCityFilter !== "all" && { destinationCity: destinationCityFilter }),
+        ...(destinationPlaceFilter !== "all" && { destinationPlace: destinationPlaceFilter }),
+        ...(debouncedZipCodeFilter && { zipCode: debouncedZipCodeFilter }),
         ...(transportMode !== "All" && { transportMode }),
         ...(statusFilter !== "all" && { status: statusFilter }),
         ...(dateFrom && { dateFrom }),
@@ -437,8 +516,13 @@ export default function FreightManagementPage() {
     debouncedSearch,
     debouncedBusinessReference,
     productFilter,
-    originFilter,
-    destinationFilter,
+    originCountryFilter,
+    originCityFilter,
+    originPlaceFilter,
+    destinationCountryFilter,
+    destinationCityFilter,
+    destinationPlaceFilter,
+    debouncedZipCodeFilter,
     transportMode,
     statusFilter,
     dateFrom,
@@ -468,8 +552,14 @@ export default function FreightManagementPage() {
     setDebouncedSearch("");
     setDebouncedBusinessReference("");
     setProductFilter("all");
-    setOriginFilter("all");
-    setDestinationFilter("all");
+    setOriginCountryFilter("all");
+    setOriginCityFilter("all");
+    setOriginPlaceFilter("all");
+    setDestinationCountryFilter("all");
+    setDestinationCityFilter("all");
+    setDestinationPlaceFilter("all");
+    setZipCodeFilter("");
+    setDebouncedZipCodeFilter("");
     setTransportMode("All");
     setStatusFilter("all");
     setDateFrom("");
@@ -484,8 +574,13 @@ export default function FreightManagementPage() {
     Boolean(debouncedSearch) ||
     Boolean(debouncedBusinessReference) ||
     productFilter !== "all" ||
-    originFilter !== "all" ||
-    destinationFilter !== "all" ||
+    originCountryFilter !== "all" ||
+    originCityFilter !== "all" ||
+    originPlaceFilter !== "all" ||
+    destinationCountryFilter !== "all" ||
+    destinationCityFilter !== "all" ||
+    destinationPlaceFilter !== "all" ||
+    Boolean(zipCodeFilter.trim()) ||
     transportMode !== "All" ||
     statusFilter !== "all" ||
     Boolean(dateFrom) ||
@@ -607,37 +702,116 @@ export default function FreightManagementPage() {
               className="w-full sm:w-44 px-3 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-mono placeholder-gray-400 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10"
             />
 
-            {/* Origin Dropdown */}
+            {/* Origin Location Filters */}
             <div className="relative min-w-[130px] flex-1 sm:flex-none">
               <select
-                value={originFilter}
-                onChange={(e) => setOriginFilter(e.target.value)}
+                value={originCountryFilter}
+                disabled={quoteLocationsLoading}
+                onChange={(e) => {
+                  setOriginCountryFilter(e.target.value);
+                  setOriginCityFilter("all");
+                  setOriginPlaceFilter("all");
+                }}
                 className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
               >
-                <option value="all">From</option>
-                {originOptions.map((o) => (
-                  <option key={o} value={o}>{o}</option>
+                <option value="all">From Country</option>
+                {originCountryOptions.map((country) => (
+                  <option key={country.value} value={country.value}>{country.label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+            </div>
+            <div className="relative min-w-[130px] flex-1 sm:flex-none">
+              <select
+                value={originCityFilter}
+                disabled={quoteLocationsLoading || originCountryFilter === "all"}
+                onChange={(e) => {
+                  setOriginCityFilter(e.target.value);
+                  setOriginPlaceFilter("all");
+                }}
+                className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
+              >
+                <option value="all">From City</option>
+                {originCityOptions.map((city) => (
+                  <option key={city.value} value={city.value}>{city.label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+            </div>
+            <div className="relative min-w-[130px] flex-1 sm:flex-none">
+              <select
+                value={originPlaceFilter}
+                disabled={quoteLocationsLoading || originCountryFilter === "all"}
+                onChange={(e) => setOriginPlaceFilter(e.target.value)}
+                className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
+              >
+                <option value="all">From Place / Port</option>
+                {originPlaceOptions.map((place) => (
+                  <option key={place.value} value={place.value}>{place.label}</option>
                 ))}
               </select>
               <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
             </div>
 
-            {/* Destination Dropdown */}
+            {/* Destination Location Filters */}
             <div className="relative min-w-[130px] flex-1 sm:flex-none">
               <select
-                value={destinationFilter}
-                onChange={(e) => setDestinationFilter(e.target.value)}
+                value={destinationCountryFilter}
+                disabled={quoteLocationsLoading}
+                onChange={(e) => {
+                  setDestinationCountryFilter(e.target.value);
+                  setDestinationCityFilter("all");
+                  setDestinationPlaceFilter("all");
+                }}
                 className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
               >
-                <option value="all">To</option>
-                {destinationOptions.map((d) => (
-                  <option key={d} value={d}>{d}</option>
+                <option value="all">To Country</option>
+                {destinationCountryOptions.map((country) => (
+                  <option key={country.value} value={country.value}>{country.label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+            </div>
+            <div className="relative min-w-[130px] flex-1 sm:flex-none">
+              <select
+                value={destinationCityFilter}
+                disabled={quoteLocationsLoading || destinationCountryFilter === "all"}
+                onChange={(e) => {
+                  setDestinationCityFilter(e.target.value);
+                  setDestinationPlaceFilter("all");
+                }}
+                className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
+              >
+                <option value="all">To City</option>
+                {destinationCityOptions.map((city) => (
+                  <option key={city.value} value={city.value}>{city.label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+            </div>
+            <div className="relative min-w-[130px] flex-1 sm:flex-none">
+              <select
+                value={destinationPlaceFilter}
+                disabled={quoteLocationsLoading || destinationCountryFilter === "all"}
+                onChange={(e) => setDestinationPlaceFilter(e.target.value)}
+                className="w-full appearance-none pl-3 pr-8 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10 cursor-pointer"
+              >
+                <option value="all">To Place / Port</option>
+                {destinationPlaceOptions.map((place) => (
+                  <option key={place.value} value={place.value}>{place.label}</option>
                 ))}
               </select>
               <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
             </div>
 
-
+            <input
+              type="search"
+              aria-label="ZIP Code"
+              placeholder="ZIP Code"
+              value={zipCodeFilter}
+              onChange={(e) => setZipCodeFilter(e.target.value)}
+              className="w-full sm:w-32 px-3 py-2 bg-gray-50/80 border border-gray-200/80 rounded-xl text-xs font-semibold text-gray-700 placeholder-gray-400 focus:outline-none focus:border-[#007aff] focus:bg-white focus:ring-2 focus:ring-[#007aff]/10"
+            />
 
             {/* Date Range Picker */}
             <div className="flex items-center gap-1.5 bg-gray-50/80 border border-gray-200/80 rounded-xl px-2.5 py-1.5 shrink-0">
@@ -1155,6 +1329,9 @@ export default function FreightManagementPage() {
               }
             }}
             quote={editTarget}
+            locationRecords={locationRecords}
+            locationsLoading={locationsLoading}
+            savedQuoteLocationRecords={quoteLocationRecords}
           />
         ) : (
           <AddFreightQuoteModal
