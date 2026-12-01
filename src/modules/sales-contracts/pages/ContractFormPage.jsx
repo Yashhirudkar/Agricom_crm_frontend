@@ -342,7 +342,7 @@ export default function ContractFormPage({ editId, viewId }) {
             return {
               id: item.id,
               productId: item.productId || "",
-              origin: item.origin || item.originCountry || "",
+              origin: item.origin || item.originCountry || c.originCountry || "",
               quality: resolvedQuality,
               marking: item.marking || (idx === 0 ? c.printOverrides?.marking_0 : c.printOverrides?.[`marking_${idx}`]) || "",
               bagTypeId: item.bagTypeId || "",
@@ -547,7 +547,7 @@ export default function ContractFormPage({ editId, viewId }) {
 
             return {
               productId: item.productId ? Number(item.productId) : "",
-              origin: item.countryOfOrigin || eq.originCountry || "",
+              origin: item.countryOfOrigin || eq.originCountry || eq.originCountryId || "",
               quality: [item.qualitySubType, item.specification].filter(Boolean).join(" - ") || "",
               marking: "",
               bagTypeId: matchedBagTypeId,
@@ -721,7 +721,7 @@ export default function ContractFormPage({ editId, viewId }) {
       items: validItems.map(i => ({
         ...(i.id ? { id: Number(i.id) } : {}),
         productId: Number(i.productId),
-        origin: i.origin || i.originCountry || null,
+        origin: (i.origin || i.originCountry || form.originCountry || "").trim() || null,
         quality: i.quality && String(i.quality).trim() ? String(i.quality).trim() : null,
         marking: i.marking || null,
         bagTypeId: Number(i.bagTypeId),
