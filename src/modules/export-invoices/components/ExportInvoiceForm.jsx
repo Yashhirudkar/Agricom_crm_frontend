@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -16,13 +16,11 @@ import {
   Calendar,
   Layers,
   CheckCircle2,
-  AlertCircle,
 } from "lucide-react";
 import { exportInvoicesApi } from "../services/exportInvoicesApi";
-import banksApi from "@/api/banksApi";
 import { formatAmountInWords } from "../utils/amountInWords";
-import { createBankDetailsSnapshot } from "../utils/bankDetailsFormatter";
 import ExportInvoicePreviewModal from "./ExportInvoicePreviewModal";
+import InternationalBankDetailsSection from "@/components/banks/InternationalBankDetailsSection";
 
 const resolveBackendUrl = (url) => {
   if (!url) return null;
@@ -129,10 +127,18 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       name: "",
       address: "",
     },
-    countryOfOrigin: initialData?.countryOfOrigin || "KAZAKHSTAN",
+    countryOfOrigin: initialData?.countryOfOrigin || "",
     countryOfFinalDestination: initialData?.countryOfFinalDestination || "",
     termsOfDeliveryPayment: initialData?.termsOfDeliveryPayment || "",
     carriageBy: initialData?.carriageBy || "ROAD",
+    vesselName:
+      initialData?.vessel ||
+      initialData?.metadata?.vessel ||
+      "",
+    voyageNumber:
+      initialData?.voyage ||
+      initialData?.metadata?.voyage ||
+      "",
     placeOfReceiptByPreCarrier:
       initialData?.placeOfReceiptByPreCarrier ||
       initialData?.metadata?.placeOfReceiptByPreCarrier ||
@@ -161,11 +167,9 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     totalAmount: initialData?.totalAmount || 0,
     amountChargeable: initialData?.amountChargeable || 0,
     amountInWords: initialData?.amountInWords || "",
-    bankKey: initialData?.bankKey || "USD",
+    bankKey: initialData?.bankKey || null,
     bankDetails: initialData?.bankDetails || null,
-    declaration:
-      initialData?.declaration ||
-      "WE HEREBY CERTIFY THAT THE GOODS SUPPLIED ARE OF 100% KAZAKHSTAN ORIGIN.",
+    declaration: initialData?.declaration || "",
     signatureUrl: initialData?.signatureUrl || null,
     stampUrl: initialData?.stampUrl || null,
     signatoryName: initialData?.signatoryName || "Authorized Signatory",
@@ -177,325 +181,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
   const [showPreview, setShowPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [newTruckInput, setNewTruckInput] = useState("");
-
-  // Bank Management State (Domestic -> Currency -> Auto Nostro)
-  const [domesticBanks, setDomesticBanks] = useState([]);
-  const [selectedDomesticBankId, setSelectedDomesticBankId] = useState(
-    initialData?.bankDetails?.selectedDomesticBankId ||
-    initialData?.bankDetails?.domesticBank?.id ||
-    ""
-  );
-  const [selectedBankCurrency, setSelectedBankCurrency] = useState(
-    initialData?.bankDetails?.selectedCurrency ||
-    initialData?.currency ||
-    "USD"
-  );
-  const [loadingBanks, setLoadingBanks] = useState(true);
-
-  // Load Active Domestic Banks once on mount
-  useEffect(() => {
-    let isMounted = true;
-    banksApi
-      .getDomesticBanks({ status: "Active" })
-      .then((res) => {
-        if (!isMounted) return;
-        const list = res.data?.rows || res.data || [];
-        setDomesticBanks(list);
-
-        if (list.length === 0) {
-          setLoadingBanks(false);
-          return;
-        }
-
-        // If editing an existing invoice and bank snapshot already exists
-        if (isEdit && (initialData?.bankDetails || initialData?.bankKey)) {
-          const existingBankId =
-            initialData?.bankDetails?.selectedDomesticBankId ||
-            initialData?.bankDetails?.domesticBank?.id;
-
-          let matchedBank = null;
-          if (existingBankId) {
-            matchedBank = list.find((b) => b.id === Number(existingBankId));
-          }
-          if (!matchedBank && initialData?.bankDetails?.bankName) {
-            matchedBank = list.find(
-              (b) =>
-                b.bankName.toLowerCase().trim() ===
-                initialData.bankDetails.bankName.toLowerCase().trim()
-            );
-          }
-          if (!matchedBank) {
-            matchedBank = list[0];
-          }
-
-          const currentBankId = matchedBank.id;
-          const curr = (
-            initialData?.bankDetails?.selectedCurrency ||
-            initialData?.currency ||
-            matchedBank.currency ||
-            "INR"
-          ).toUpperCase();
-
-          setSelectedDomesticBankId(currentBankId);
-          setSelectedBankCurrency(curr);
-
-          // Preserve existing immutable formatted text on edit
-          if (initialData?.bankDetails) {
-            const preservedFormattedText =
-              initialData.bankDetails.formattedText ||
-              initialData.bankDetails.bankDetailsText ||
-              initialData.bankDetails.additionalDetails;
-
-            const nostroList =
-              matchedBank.linkedNostroAccounts ||
-              matchedBank.nostroAccounts ||
-              [];
-            const matchedNostro = nostroList.find(
-              (n) =>
-                n.currency?.toUpperCase() === curr && n.status === "Active"
-            );
-
-            const snapshot = createBankDetailsSnapshot({
-              domesticBank: matchedBank,
-              nostroBank: matchedNostro,
-              currency: curr,
-              beneficiaryName:
-                initialData.bankDetails.accountName ||
-                initialData.sellerDetails?.name ||
-                formData.sellerDetails?.name ||
-                matchedBank.company?.legalName ||
-                matchedBank.company?.name,
-              customFormattedText: preservedFormattedText,
-            });
-
-            setFormData((prev) => ({
-              ...prev,
-              bankKey: snapshot.key,
-              bankDetails: snapshot,
-            }));
-          }
-        } else {
-          // Create Mode: pick default domestic bank and resolve
-          const defaultBank = list[0];
-          const defaultBankId = defaultBank.id;
-          setSelectedDomesticBankId(defaultBankId);
-
-          const nostroList = (
-            defaultBank.linkedNostroAccounts ||
-            defaultBank.nostroAccounts ||
-            []
-          ).filter((n) => n.status === "Active");
-
-          const bankCurrencies = Array.from(
-            new Set([
-              (defaultBank.currency || "INR").toUpperCase(),
-              ...nostroList.map((n) => n.currency.toUpperCase()),
-            ])
-          );
-
-          const targetCurrency = (formData.currency || "USD").toUpperCase();
-          const chosenCurrency = bankCurrencies.includes(targetCurrency)
-            ? targetCurrency
-            : bankCurrencies[0] || "INR";
-
-          setSelectedBankCurrency(chosenCurrency);
-
-          const matchedNostro = nostroList.find(
-            (n) => n.currency.toUpperCase() === chosenCurrency
-          );
-          const snapshot = createBankDetailsSnapshot({
-            domesticBank: defaultBank,
-            nostroBank: matchedNostro,
-            currency: chosenCurrency,
-            beneficiaryName:
-              formData.sellerDetails?.name ||
-              defaultBank.company?.legalName ||
-              defaultBank.company?.name,
-          });
-
-          setFormData((prev) => ({
-            ...prev,
-            currency: chosenCurrency,
-            bankKey: snapshot.key,
-            bankDetails: snapshot,
-            amountInWords: formatAmountInWords(prev.amountChargeable, chosenCurrency),
-          }));
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load domestic banks", err);
-      })
-      .finally(() => {
-        if (isMounted) setLoadingBanks(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Currently selected Domestic Bank object
-  const currentDomesticBank = React.useMemo(() => {
-    return domesticBanks.find((b) => b.id === Number(selectedDomesticBankId)) || null;
-  }, [domesticBanks, selectedDomesticBankId]);
-
-  // Derived available currencies for current domestic bank
-  const availableCurrencies = React.useMemo(() => {
-    if (!currentDomesticBank) return [];
-    const nostros = (
-      currentDomesticBank.linkedNostroAccounts ||
-      currentDomesticBank.nostroAccounts ||
-      []
-    ).filter((n) => n.status === "Active");
-
-    return Array.from(
-      new Set([
-        (currentDomesticBank.currency || "INR").toUpperCase(),
-        ...nostros.map((n) => n.currency.toUpperCase()),
-      ])
-    );
-  }, [currentDomesticBank]);
-
-  // Derived linked Nostro for currentDomesticBank + selectedBankCurrency
-  const currentResolvedNostro = React.useMemo(() => {
-    if (!currentDomesticBank) return null;
-    const nostros = (
-      currentDomesticBank.linkedNostroAccounts ||
-      currentDomesticBank.nostroAccounts ||
-      []
-    ).filter((n) => n.status === "Active");
-
-    return (
-      nostros.find(
-        (n) =>
-          n.currency?.toUpperCase() ===
-          (selectedBankCurrency || "").toUpperCase()
-      ) || null
-    );
-  }, [currentDomesticBank, selectedBankCurrency]);
-
-  // Handler: When Domestic Bank changes
-  const handleDomesticBankChange = (newBankId) => {
-    const bank = domesticBanks.find((b) => b.id === Number(newBankId));
-    if (!bank) return;
-
-    setSelectedDomesticBankId(bank.id);
-
-    // Derive available currencies for newly selected domestic bank
-    const nostros = (
-      bank.linkedNostroAccounts ||
-      bank.nostroAccounts ||
-      []
-    ).filter((n) => n.status === "Active");
-
-    const bankCurrencies = Array.from(
-      new Set([
-        (bank.currency || "INR").toUpperCase(),
-        ...nostros.map((n) => n.currency.toUpperCase()),
-      ])
-    );
-
-    // If previous currency is valid for this new bank, retain it; otherwise default to first available
-    const newCurrency = bankCurrencies.includes(selectedBankCurrency)
-      ? selectedBankCurrency
-      : bankCurrencies[0] || "INR";
-
-    setSelectedBankCurrency(newCurrency);
-
-    // Auto-resolve linked Nostro for (bank + newCurrency)
-    const linkedNostro = nostros.find(
-      (n) => n.currency.toUpperCase() === newCurrency
-    );
-
-    const snapshot = createBankDetailsSnapshot({
-      domesticBank: bank,
-      nostroBank: linkedNostro,
-      currency: newCurrency,
-      beneficiaryName:
-        formData.sellerDetails?.name ||
-        bank.company?.legalName ||
-        bank.company?.name,
-    });
-
-    setFormData((prev) => ({
-      ...prev,
-      currency: newCurrency,
-      bankKey: snapshot.key,
-      bankDetails: snapshot,
-      amountInWords: formatAmountInWords(prev.amountChargeable, newCurrency),
-    }));
-  };
-
-  // Handler: When Currency changes
-  const handleBankCurrencyChange = (newCurrency) => {
-    const curr = (newCurrency || "").toUpperCase().trim();
-    if (!curr) return;
-
-    setSelectedBankCurrency(curr);
-
-    const bank = currentDomesticBank;
-    if (!bank) return;
-
-    const nostros = (
-      bank.linkedNostroAccounts ||
-      bank.nostroAccounts ||
-      []
-    ).filter((n) => n.status === "Active");
-
-    const linkedNostro = nostros.find((n) => n.currency.toUpperCase() === curr);
-
-    const snapshot = createBankDetailsSnapshot({
-      domesticBank: bank,
-      nostroBank: linkedNostro,
-      currency: curr,
-      beneficiaryName:
-        formData.sellerDetails?.name ||
-        bank.company?.legalName ||
-        bank.company?.name,
-    });
-
-    setFormData((prev) => ({
-      ...prev,
-      currency: curr,
-      bankKey: snapshot.key,
-      bankDetails: snapshot,
-      amountInWords: formatAmountInWords(prev.amountChargeable, curr),
-    }));
-  };
-
-  // Handler: User modifies multiline bank text in textarea
-  const handleCustomBankTextChange = (text) => {
-    setFormData((prev) => ({
-      ...prev,
-      bankDetails: {
-        ...(prev.bankDetails || {}),
-        bankDetailsText: text,
-        formattedText: text,
-        additionalDetails: text,
-      },
-    }));
-  };
-
-  // Handler: Reset custom bank text back to standard template
-  const handleResetBankText = () => {
-    if (!currentDomesticBank) return;
-    const snapshot = createBankDetailsSnapshot({
-      domesticBank: currentDomesticBank,
-      nostroBank: currentResolvedNostro,
-      currency: selectedBankCurrency,
-      beneficiaryName:
-        formData.sellerDetails?.name ||
-        currentDomesticBank.company?.legalName ||
-        currentDomesticBank.company?.name,
-    });
-
-    setFormData((prev) => ({
-      ...prev,
-      bankDetails: snapshot,
-    }));
-    toast.success("Bank details text reset to standard format");
-  };
 
   // Recalculate totals and amount in words whenever goodsItems change
   const handleItemChange = (index, field, value) => {
@@ -683,11 +368,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       return;
     }
 
-    if (!selectedDomesticBankId && !formData.bankDetails?.bankName && !formData.bankDetails?.domesticBank?.bankName) {
-      toast.error("Domestic Bank is mandatory. Please select a bank.");
-      return;
-    }
-
     if (!formData.currency) {
       toast.error("Currency is mandatory. Please select a currency.");
       return;
@@ -761,9 +441,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       amountInWords: formData.amountInWords || "",
       bankKey: formData.bankKey || null,
       bankDetails: formData.bankDetails || null,
-      declaration:
-        formData.declaration ||
-        "WE HEREBY CERTIFY THAT THE GOODS SUPPLIED ARE OF 100% KAZAKHSTAN ORIGIN.",
+      declaration: formData.declaration || null,
       signatureUrl: formData.signatureUrl || null,
       stampUrl: formData.stampUrl || null,
       signatoryName: formData.signatoryName || null,
@@ -771,6 +449,8 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       remarks: formData.remarks || null,
       metadata: {
         ...(initialData?.metadata || {}),
+        vessel: formData.vesselName || "",
+        voyage: formData.voyageNumber || "",
         placeOfReceiptByPreCarrier: formData.placeOfReceiptByPreCarrier || "",
         ...(formData.businessReference || initialData?.businessReference
           ? {
@@ -1504,245 +1184,106 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
             </table>
           </div>
 
-          {/* Section 5: Dynamic Truck Details */}
+          {/* Section 5: Mode-specific carrier details */}
           <div className="p-3 bg-slate-50/70 rounded-xl border border-dashed border-gray-300 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
-                <Truck className="h-3.5 w-3.5 text-blue-600" />
-                Truck Details (From Stuffing Execution)
-              </span>
-              <span className="text-[10px] text-gray-400">
-                Displays below Goods Table on Export Invoice
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {formData.truckNumbers?.map((truck, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white border border-gray-300 text-gray-800 shadow-2xs"
-                >
-                  {truck}
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTruck(idx)}
-                    className="text-gray-400 hover:text-red-500 ml-1 cursor-pointer"
-                  >
-                    &times;
-                  </button>
-                </span>
-              ))}
-
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  placeholder="Add truck number..."
-                  value={newTruckInput}
-                  onChange={(e) => setNewTruckInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddTruck();
-                    }
-                  }}
-                  className="px-2.5 py-1 text-xs rounded-lg border border-gray-300 bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddTruck}
-                  className="px-2 py-1 text-xs font-semibold rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 cursor-pointer"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
+           {/SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(formData.carriageBy || "") ? (
+             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+               <div>
+                 <label className="block text-[10px] font-semibold text-gray-600 mb-1">Vessel Name</label>
+                 <input
+                   type="text"
+                   value={formData.vesselName || ""}
+                   onChange={(e) => setFormData((prev) => ({ ...prev, vesselName: e.target.value }))}
+                   placeholder="Enter vessel name"
+                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
+                 />
+               </div>
+               <div>
+                 <label className="block text-[10px] font-semibold text-gray-600 mb-1">Voyage Number</label>
+                 <input
+                   type="text"
+                   value={formData.voyageNumber || ""}
+                   onChange={(e) => setFormData((prev) => ({ ...prev, voyageNumber: e.target.value }))}
+                   placeholder="Enter voyage number"
+                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
+                 />
+               </div>
+               <div className="sm:col-span-2 border-t border-gray-200 pt-2">
+                 <div className="flex items-center justify-between mb-2">
+                   <span className="text-xs font-bold uppercase tracking-wider text-gray-700">
+                     Container Details (From Stuffing Execution)
+                   </span>
+                   <span className="text-[10px] text-gray-400">
+                     Displays below Goods Table on Export Invoice
+                   </span>
+                 </div>
+                 <div className="flex flex-wrap items-center gap-2">
+                   {formData.containerNumbers?.filter(Boolean).map((container, idx) => (
+                     <span
+                       key={`${container}-${idx}`}
+                       className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white border border-gray-300 text-gray-800 shadow-2xs"
+                     >
+                       {container}
+                     </span>
+                   ))}
+                   {!formData.containerNumbers?.some(Boolean) && (
+                     <span className="text-[11px] text-gray-400">
+                       No container numbers recorded in Stuffing Execution.
+                     </span>
+                   )}
+                 </div>
+               </div>
+             </div>
+           ) : (
+             <>
+               <div className="flex items-center justify-between">
+                 <span className="text-xs font-bold uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
+                   <Truck className="h-3.5 w-3.5 text-blue-600" />
+                   Truck Details (From Stuffing Execution)
+                 </span>
+                 <span className="text-[10px] text-gray-400">Displays below Goods Table on Export Invoice</span>
+               </div>
+               <div className="flex flex-wrap items-center gap-2">
+                 {formData.truckNumbers?.map((truck, idx) => (
+                   <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white border border-gray-300 text-gray-800 shadow-2xs">
+                     {truck}
+                     <button type="button" onClick={() => handleRemoveTruck(idx)} className="text-gray-400 hover:text-red-500 ml-1 cursor-pointer">&times;</button>
+                   </span>
+                 ))}
+                 <div className="flex items-center gap-1">
+                   <input
+                     type="text"
+                     placeholder="Add truck number..."
+                     value={newTruckInput}
+                     onChange={(e) => setNewTruckInput(e.target.value)}
+                     onKeyDown={(e) => {
+                       if (e.key === "Enter") {
+                         e.preventDefault();
+                         handleAddTruck();
+                       }
+                     }}
+                     className="px-2.5 py-1 text-xs rounded-lg border border-gray-300 bg-white"
+                   />
+                   <button type="button" onClick={handleAddTruck} className="px-2 py-1 text-xs font-semibold rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 cursor-pointer">Add</button>
+                 </div>
+               </div>
+             </>
+           )}
           </div>
         </div>
 
-        {/* Section 6: Bank Details */}
-        <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-gray-700 flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-blue-600" />
-                  Bank Details (International Banking)
-                </h2>
-                {currentResolvedNostro ? (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-green-50 text-green-700 border border-green-200">
-                    Auto-resolved Nostro ({selectedBankCurrency})
-                  </span>
-                ) : (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    Beneficiary Only ({selectedBankCurrency})
-                  </span>
-                )}
-              </div>
-              <p className="text-[10px] text-gray-500 mt-0.5">
-                Domestic Bank &amp; Currency selection with automatic Nostro routing and immutable snapshot.
-              </p>
-            </div>
-          </div>
-
-          {/* Cascading Selectors: Domestic Bank * and Currency * */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50/50 p-3 rounded-xl border border-gray-200/60">
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Domestic Bank <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={selectedDomesticBankId || ""}
-                onChange={(e) => handleDomesticBankChange(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-900 focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">
-                  {loadingBanks ? "Loading domestic banks..." : "Select Domestic Bank..."}
-                </option>
-                {domesticBanks.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.bankName} ({b.currency || "INR"})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Currency <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={selectedBankCurrency || ""}
-                onChange={(e) => handleBankCurrencyChange(e.target.value)}
-                disabled={!selectedDomesticBankId || availableCurrencies.length === 0}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-900 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
-              >
-                <option value="">Select Currency...</option>
-                {availableCurrencies.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Current Bank Details Display Card */}
-          {formData.bankDetails ? (
-            <div className="space-y-3">
-              {/* Nostro details summary if resolved */}
-              {currentResolvedNostro && (
-                <div className="p-3 bg-blue-50/50 rounded-xl text-xs border border-blue-200/60">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-blue-900 mb-2 flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-blue-600"></span>
-                    Auto-Linked Nostro Bank ({selectedBankCurrency})
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-                    <div>
-                      <span className="font-semibold text-gray-500 block text-[10px] uppercase">Bank:</span>
-                      <span className="font-bold text-gray-900">{currentResolvedNostro.bankName}</span>
-                    </div>
-                    <div>
-                      <span className="font-semibold text-gray-500 block text-[10px] uppercase">Account Name:</span>
-                      <span className="font-medium text-gray-900">{currentResolvedNostro.accountName}</span>
-                    </div>
-                    <div>
-                      <span className="font-semibold text-gray-500 block text-[10px] uppercase">Account No / IBAN:</span>
-                      <span className="font-mono font-bold text-blue-900">{currentResolvedNostro.accountNumber}</span>
-                    </div>
-                    <div>
-                      <span className="font-semibold text-gray-500 block text-[10px] uppercase">SWIFT Code:</span>
-                      <span className="font-mono font-bold text-gray-900">{currentResolvedNostro.swiftCode}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Beneficiary Domestic Bank Details */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3 bg-gray-50/70 rounded-xl text-xs border border-gray-200/70">
-                <div>
-                  <span className="font-semibold text-gray-500 block text-[10px] uppercase">
-                    Beneficiary Bank:
-                  </span>
-                  <span className="font-bold text-gray-900">
-                    {formData.bankDetails.bankName || formData.bankDetails.domesticBank?.bankName || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold text-gray-500 block text-[10px] uppercase">
-                    Beneficiary Name:
-                  </span>
-                  <span className="font-medium text-gray-900">
-                    {formData.bankDetails.accountName || formData.bankDetails.beneficiaryName || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold text-gray-500 block text-[10px] uppercase">
-                    Account Number:
-                  </span>
-                  <span className="font-mono font-bold text-blue-900">
-                    {formData.bankDetails.accountNumber || formData.bankDetails.domesticBank?.accountNumber || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold text-gray-500 block text-[10px] uppercase">
-                    SWIFT / BIC:
-                  </span>
-                  <span className="font-mono font-bold text-gray-900">
-                    {formData.bankDetails.swiftCode || formData.bankDetails.domesticBank?.swiftCode || "—"}
-                  </span>
-                </div>
-                <div className="sm:col-span-2">
-                  <span className="font-semibold text-gray-500 block text-[10px] uppercase">
-                    Address / Branch:
-                  </span>
-                  <span className="text-gray-900">
-                    {formData.bankDetails.branch || formData.bankDetails.bankAddress || formData.bankDetails.domesticBank?.bankAddress || "—"}
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1">
-              <div className="flex items-center gap-2 font-bold text-amber-800">
-                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
-                <span>No active domestic bank selected</span>
-              </div>
-              <p className="text-[11px] text-amber-700 pl-6">
-                Please select an active domestic bank from the dropdown above.
-              </p>
-            </div>
-          )}
-
-          {/* Editable Formatted Bank Text (Prints in goods table on invoice) */}
-          {formData.bankDetails && (
-            <div className="pt-2 space-y-1">
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-gray-700">
-                  Bank Details Multi-Line Text (Prints directly in Goods Table area on invoice)
-                </label>
-                <button
-                  type="button"
-                  onClick={handleResetBankText}
-                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                >
-                  Reset to Standard Format
-                </button>
-              </div>
-              <textarea
-                rows={8}
-                value={
-                  formData.bankDetails.formattedText ||
-                  formData.bankDetails.bankDetailsText ||
-                  formData.bankDetails.additionalDetails ||
-                  ""
-                }
-                onChange={(e) => handleCustomBankTextChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 text-xs font-mono font-medium text-gray-900 bg-white"
-                placeholder="Enter or customize bank details..."
-              />
-            </div>
-          )}
-        </div>
+        <InternationalBankDetailsSection
+          value={formData.bankDetails}
+          currencyCode={formData.currency}
+          beneficiaryName={formData.sellerDetails?.name}
+          onChange={(bankDetails) =>
+            setFormData((current) => ({
+              ...current,
+              bankDetails,
+              bankKey: bankDetails?.key || null,
+            }))
+          }
+        />
 
         {/* Section 7: Totals & Amount in Words */}
         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs space-y-4">
@@ -1817,7 +1358,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
 
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">
-              Declaration (Editable - Default 100% Kazakhstan Origin)
+              Declaration (Editable)
             </label>
             <textarea
               rows={2}

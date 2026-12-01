@@ -59,6 +59,25 @@ export default function ExportInvoicePrintDocument({
   const bank = invoice.bankDetails || {};
   const goods = Array.isArray(invoice.goodsItems) ? invoice.goodsItems : [];
   const trucks = Array.isArray(invoice.truckNumbers) ? invoice.truckNumbers : [];
+  const containers = Array.isArray(invoice.containerNumbers)
+    ? invoice.containerNumbers.filter(Boolean)
+    : [];
+  const isShipMovement =
+    /SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(
+      `${invoice.carriageBy || ""} ${invoice.metadata?.shipmentMode || ""}`,
+    );
+  const vesselName =
+    invoice.metadata?.vessel ||
+    invoice.vessel ||
+    "";
+  const voyageNumber =
+    invoice.metadata?.voyage ||
+    invoice.voyage ||
+    "";
+  const vesselVoyageText = [vesselName, voyageNumber].filter(Boolean).join(" / ");
+  const carriageByDisplay =
+    invoice.carriageBy ||
+    (isShipMovement ? "SHIP" : "ROAD");
   const isCombinedGroupInvoice = Boolean(
     invoice.isMultiShipment ||
       invoice.stuffingGroupId ||
@@ -266,10 +285,12 @@ export default function ExportInvoicePrintDocument({
   };
 
   // Dynamic Origin Certificate
-  const originCountry = (invoice.countryOfOrigin || "KAZAKHSTAN").toUpperCase();
+  const originCountry = (invoice.countryOfOrigin || "").toUpperCase();
   const certificationText =
     invoice.declaration ||
-    `WE HEREBY CERTIFY THAT THE GOODS SUPPLIED ARE OF 100% ${originCountry} ORIGIN.`;
+    (originCountry
+      ? `WE HEREBY CERTIFY THAT THE GOODS SUPPLIED ARE OF 100% ${originCountry} ORIGIN.`
+      : "");
 
   // Format Seller Address cleanly in uppercase lines matching user specification
   const formatSellerAddress = (rawAddress) => {
@@ -538,7 +559,7 @@ export default function ExportInvoicePrintDocument({
               <div className="col-span-5 px-1.5 py-0.5 border-r border-b border-black min-h-[28px]">
                 <div className="text-[10px] text-black">Carriage By:</div>
                 <div className="uppercase text-black">
-                  {invoice.carriageBy || "ROAD"}
+                  {carriageByDisplay}
                 </div>
               </div>
               <div className="col-span-7 px-1.5 py-0.5 border-b border-black min-h-[28px]">
@@ -555,9 +576,13 @@ export default function ExportInvoicePrintDocument({
 
               {/* Row B: TRUCK NO | Place of Loading */}
               <div className="col-span-5 px-1.5 py-0.5 border-r border-b border-black min-h-[28px]">
-                <div className="text-[10px] uppercase text-black">TRUCK NO:</div>
+                <div className="text-[10px] uppercase text-black">
+                  {isShipMovement ? "VESSEL / VOYAGE NO:" : "TRUCK NO:"}
+                </div>
                 <div className="uppercase text-black">
-                  {invoice.headerTruckNo || ""}
+                  {isShipMovement
+                    ? vesselVoyageText
+                    : (invoice.headerTruckNo || trucks.join(" / ") || "")}
                 </div>
               </div>
               <div className="col-span-7 px-1.5 py-0.5 border-b border-black min-h-[28px]">
@@ -612,7 +637,7 @@ export default function ExportInvoicePrintDocument({
                 Country of Origin of Goods
               </div>
               <div className="text-[11px] uppercase text-black">
-                {invoice.countryOfOrigin || "KAZAKHSTAN"}
+                {invoice.countryOfOrigin || ""}
               </div>
             </div>
 
@@ -741,13 +766,27 @@ export default function ExportInvoicePrintDocument({
               {/* Goods Item Rows */}
               {goods.map((item, idx) => (
                 <tr key={item.id || idx} className="text-[11px]">
-                  {/* Col 1: Marks & Nos + Truck No underneath on first row */}
+                  {/* Col 1: Marks & Nos and transport identifiers above bank details */}
                   <td className="px-1.5 pt-2 pb-1 align-top whitespace-pre-line leading-[1.25]">
                     <div>{item.marksAndNos || (isCombinedGroupInvoice ? "" : "BIG BAGS")}</div>
-                    {idx === 0 && trucksStr && (
-                      <div className="mt-4">
-                        <div className="font-bold uppercase">TRUCK NO:</div>
-                        <div className="uppercase">{trucksStr}</div>
+                    {idx === 0 && (
+                      <div className="mt-4 space-y-3">
+                        {(isShipMovement ? vesselVoyageText : trucksStr) && (
+                          <div>
+                            <div className="font-bold uppercase">
+                              {isShipMovement ? "VESSEL / VOYAGE NO:" : "TRUCK NO:"}
+                            </div>
+                            <div className="uppercase">
+                              {isShipMovement ? vesselVoyageText : trucksStr}
+                            </div>
+                          </div>
+                        )}
+                        {containers.length > 0 && (
+                          <div>
+                            <div className="font-bold uppercase">CONTAINER NO:</div>
+                            <div className="uppercase">{containers.join("\n")}</div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </td>

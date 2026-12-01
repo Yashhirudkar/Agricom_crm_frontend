@@ -54,16 +54,42 @@ export default function PartySection({ form, setForm, errors, masters = {}, isVi
         />
 
         {/* Broker */}
-        <SearchablePartnerSelect
-          label="Broker"
-          optionalText="Optional"
-          value={form.brokerId}
-          onChange={(val) => setForm((f) => ({ ...f, brokerId: val ? Number(val) : null }))}
-          initialPartners={masters.partners || []}
-          disabled={isView}
-          placeholder="Select Broker (Optional)"
-          searchPlaceholder="Search partner by name..."
-        />
+        <div className="space-y-2">
+          <SearchablePartnerSelect
+            label="Broker"
+            optionalText="Optional"
+            value={form.brokerId}
+            onChange={(val) =>
+              setForm((f) => ({
+                ...f,
+                brokerId: val ? Number(val) : null,
+                brokerSignatureRequired: val
+                  ? Boolean(f.brokerSignatureRequired)
+                  : false,
+              }))
+            }
+            initialPartners={masters.partners || []}
+            disabled={isView}
+            placeholder="Select Broker (Optional)"
+            searchPlaceholder="Search partner by name..."
+          />
+          {!isView && form.brokerId && (
+            <label className="flex items-center gap-2 text-[11px] font-medium text-gray-600">
+              <input
+                type="checkbox"
+                checked={Boolean(form.brokerSignatureRequired)}
+                onChange={(event) =>
+                  setForm((f) => ({
+                    ...f,
+                    brokerSignatureRequired: event.target.checked,
+                  }))
+                }
+                className="h-3.5 w-3.5 rounded accent-[#007aff]"
+              />
+              Include broker signature section in contract
+            </label>
+          )}
+        </div>
       </div>
     </div>
   );

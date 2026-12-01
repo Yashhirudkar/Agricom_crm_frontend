@@ -7,6 +7,7 @@ import RichTextEditor from "@/components/editor/RichTextEditor";
 import { getShipmentTypeShortForm } from "../utils/formatUtils";
 import { getContractItemQuantityDescription } from "../utils/quantityUtils";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import InternationalBankDetailsSection from "@/components/banks/InternationalBankDetailsSection";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -179,6 +180,8 @@ export default function ContractViewModal({ contractId, onClose }) {
 
   // ── Derived values ─────────────────────────────────────────────────────────
   const hasBroker = !!contract.broker;
+  const hasBrokerSignature =
+    hasBroker && Boolean(contract.brokerSignatureRequired);
   const hasSeller = !!(contract.seller || contract.sellerCompanyName);
   const hasBuyer = !!(contract.buyer || contract.buyerCompanyName);
 
@@ -441,7 +444,7 @@ export default function ContractViewModal({ contractId, onClose }) {
                 {/* ── REPEATING PAGE FOOTER ──────────────────────────── */}
                 <div className="contract-print-footer font-serif text-[13px] text-black">
                   {/* Signature row */}
-                  {(hasSeller || hasBroker || hasBuyer) && (
+                  {(hasSeller || hasBrokerSignature || hasBuyer) && (
                     <div className="flex items-start justify-between px-8 md:px-10 pt-6 pb-2 print:px-0 print:pt-4">
 
                       {/* SELLER */}
@@ -479,7 +482,7 @@ export default function ContractViewModal({ contractId, onClose }) {
                       )}
 
                       {/* BROKER */}
-                      {hasBroker && (
+                      {hasBrokerSignature && (
                         <div className="text-center w-56 relative">
                           <p className="font-bold uppercase mb-1 text-[11px]">Broker</p>
                           <p className="font-bold uppercase text-[11px]">{brokerName}</p>
@@ -589,13 +592,13 @@ export default function ContractViewModal({ contractId, onClose }) {
                     )}
 
                     {/* BROKER */}
-                    {hasBroker && (
+                    {hasBrokerSignature && (
                       <Row label="Broker" className="mb-4">
                         {renderValue("broker", partnerAddress(contract.broker))}
                       </Row>
                     )}
 
-                    <div className={hasBroker ? "" : "mb-4"} />
+                    <div className={hasBrokerSignature ? "" : "mb-4"} />
 
                     {/* ORIGIN */}
                     {/* {(contract.originLocationName || contract.portOfLoading || contract.originCountry) && (
@@ -762,6 +765,14 @@ export default function ContractViewModal({ contractId, onClose }) {
                         {renderValue("documents", documentLine?.toUpperCase())}
                       </Row>
                     )}
+                    <div className="mb-5 print-avoid-break">
+                      <InternationalBankDetailsSection
+                        value={contract.bankDetails}
+                        showNostroDetails={false}
+                        compact
+                        readOnly
+                      />
+                    </div>
 
                     {/* NOTE / REMARKS */}
                     {contract.remarks && (
@@ -820,7 +831,7 @@ export default function ContractViewModal({ contractId, onClose }) {
 
                   {/* ── ON-SCREEN ONLY footer preview (hidden on print, tfoot handles print) ── */}
                   <div className="print:hidden">
-                    {(hasSeller || hasBroker || hasBuyer) && (
+                    {(hasSeller || hasBrokerSignature || hasBuyer) && (
                       <div className="mt-16 flex items-start justify-between font-serif text-[13px]">
                         {hasSeller && (
                           <div className="text-center w-56 relative">
@@ -854,7 +865,7 @@ export default function ContractViewModal({ contractId, onClose }) {
                             </div>
                           </div>
                         )}
-                        {hasBroker && (
+                        {hasBrokerSignature && (
                           <div className="text-center w-56 relative">
                             <p className="font-bold uppercase mb-1 text-[11px]">Broker</p>
                             <p className="font-bold uppercase text-[11px]">{brokerName}</p>

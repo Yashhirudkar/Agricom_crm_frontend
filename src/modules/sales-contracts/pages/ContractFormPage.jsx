@@ -19,6 +19,7 @@ import CommercialSection from "../components/CommercialSection";
 import ItemsTable from "../components/ItemsTable";
 import ShipmentTable from "../components/ShipmentTable";
 import DocumentSection from "../components/DocumentSection";
+import InternationalBankDetailsSection from "@/components/banks/InternationalBankDetailsSection";
 import RemarksSection, { DEFAULT_CONTRACT_NOTE } from "../components/RemarksSection";
 import TermsSection from "../components/TermsSection";
 import OtherConditionsSection, { DEFAULT_OTHER_CONDITIONS } from "../components/OtherConditionsSection";
@@ -39,6 +40,7 @@ const defaultForm = () => ({
   buyer: null,
   sellerId: null,
   brokerId: null,
+  brokerSignatureRequired: false,
   currencyCode: "",
   shipmentTypeId: "",
   paymentTermId: "",
@@ -71,6 +73,7 @@ const defaultForm = () => ({
   items: [],
   shipments: [],
   documents: [],
+  bankDetails: null,
   transportDetails: [],
   printOverrides: {},
 });
@@ -280,7 +283,9 @@ export default function ContractFormPage({ editId, viewId }) {
           buyer: c.buyer || null,
           sellerId: c.sellerId || null,
           brokerId: c.brokerId || null,
+          brokerSignatureRequired: Boolean(c.brokerSignatureRequired),
           currencyCode: c.currencyCode || "",
+          bankDetails: c.bankDetails || null,
           shipmentTypeId: c.shipmentTypeId || "",
           paymentTermId: c.paymentTermId || "",
           originCountry: c.originCountry || "",
@@ -682,7 +687,9 @@ export default function ContractFormPage({ editId, viewId }) {
       buyerId: Number(form.buyerId),
       sellerId: form.sellerId ? Number(form.sellerId) : null,
       brokerId: form.brokerId ? Number(form.brokerId) : null,
+      brokerSignatureRequired: Boolean(form.brokerId && form.brokerSignatureRequired),
       currencyCode: form.currencyCode,
+      bankDetails: form.bankDetails || null,
       shipmentTypeId: Number(form.shipmentTypeId),
       paymentTermId: Number(form.paymentTermId),
       originCountry: form.originCountry,
@@ -931,7 +938,32 @@ export default function ContractFormPage({ editId, viewId }) {
           numberOfShipments={numberOfShipments}
           productItems={productItems}
         />
+        {!isView && (
+          <InternationalBankDetailsSection
+            value={form.bankDetails}
+            currencyCode={form.currencyCode}
+            showNostroDetails={false}
+            beneficiaryName={
+              form.sellerCompanyName ||
+              (masters.sellers || []).find(
+                (seller) => Number(seller.id) === Number(form.sellerId),
+              )?.entityName
+            }
+            onChange={(bankDetails) =>
+              setForm((current) => ({ ...current, bankDetails }))
+            }
+          />
+        )}
         <DocumentSection form={form} setForm={setForm} masters={masters} isView={isView} uploadedDocIds={uploadedDocIds} />
+        {isView && (
+          <InternationalBankDetailsSection
+            value={form.bankDetails}
+            currencyCode={form.currencyCode}
+            showNostroDetails={false}
+            compact
+            readOnly
+          />
+        )}
         <RemarksSection form={form} setForm={setForm} isView={isView} />
         <TermsSection form={form} setForm={setForm} isView={isView} />
         <OtherConditionsSection form={form} setForm={setForm} isView={isView} />
