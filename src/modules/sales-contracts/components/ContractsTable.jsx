@@ -58,8 +58,10 @@ export default function ContractsTable({ contracts, loading, onView, onEdit, onD
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
-          {contracts.map((c) => (
-            <tr key={c.id} className="hover:bg-gray-50/70 transition-colors group">
+          {contracts.map((c) => {
+            const buyerName = c.buyer?.name || c.buyer?.entityName || "—";
+            return (
+              <tr key={c.id} className="hover:bg-gray-50/70 transition-colors group">
               <td className="px-4 py-3 font-mono font-semibold text-indigo-700 whitespace-nowrap">
                 <div className="flex items-center gap-2">
                   <span>{c.businessReference || "—"}</span>
@@ -82,8 +84,10 @@ export default function ContractsTable({ contracts, loading, onView, onEdit, onD
               <td className="px-4 py-3 text-gray-600 whitespace-nowrap">
                 {c.contractDate ? new Date(c.contractDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
               </td>
-              <td className="px-4 py-3 text-gray-800 font-medium whitespace-nowrap">
-                {c.buyer?.name || c.buyer?.entityName || "—"}
+              <td className="px-4 py-3 text-gray-800 font-medium">
+                <span className="block max-w-[220px] truncate cursor-help" title={buyerName}>
+                  {buyerName}
+                </span>
               </td>
               <td className="px-4 py-3 text-gray-600 font-medium truncate max-w-[200px]" title={c.items?.map(i => i.product?.name).filter(Boolean).join(", ") || "—"}>
                 {c.items?.map(i => i.product?.name).filter(Boolean).join(", ") || "—"}
@@ -210,8 +214,9 @@ export default function ContractsTable({ contracts, loading, onView, onEdit, onD
                   )}
                 </div>
               </td>
-            </tr>
-          ))}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
