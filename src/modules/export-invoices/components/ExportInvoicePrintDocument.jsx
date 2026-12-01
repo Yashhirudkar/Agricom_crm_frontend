@@ -62,8 +62,14 @@ export default function ExportInvoicePrintDocument({
   const isCombinedGroupInvoice = Boolean(
     invoice.isMultiShipment ||
       invoice.stuffingGroupId ||
+      invoice.stuffingGroupLink?.stuffingGroupId ||
       invoice.metadata?.isMultiShipment ||
       invoice.metadata?.stuffingGroupId ||
+      (Array.isArray(invoice.stuffingIds) && invoice.stuffingIds.length > 1) ||
+      (Array.isArray(invoice.metadata?.stuffingIds) &&
+        invoice.metadata.stuffingIds.length > 1) ||
+      (Array.isArray(invoice.stuffingGroupLink?.shipmentIds) &&
+        invoice.stuffingGroupLink.shipmentIds.length > 1) ||
       (Array.isArray(invoice.shipmentIds) && invoice.shipmentIds.length > 1) ||
       (Array.isArray(invoice.metadata?.shipmentIds) &&
         invoice.metadata.shipmentIds.length > 1),

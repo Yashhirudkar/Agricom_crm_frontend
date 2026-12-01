@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { Search, X, RotateCcw, Rocket, Loader2 } from "lucide-react";
+import { Search, X, RotateCcw, Rocket, Loader2, Receipt } from "lucide-react";
 
 export default function ShipmentsFilter({
   filters,
@@ -9,6 +9,9 @@ export default function ShipmentsFilter({
   statsConfig = [],
   selectedShipments = [],
   onExecuteBulk,
+  onGenerateInvoice,
+  canGenerateInvoice = true,
+  generateInvoiceDisabledReason = "",
   isExecutingBulk = false,
   onDeselect,
   activeTab = "pending",
@@ -73,6 +76,37 @@ export default function ShipmentsFilter({
               </button>
             </div>
           )}
+
+          {/* Manual Combined Export Invoice Selection Action (Executed / Stuffing List) */}
+          {selectedShipments.length > 0 &&
+            activeTab === "executed" &&
+            onGenerateInvoice && (
+              <div className="flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-200">
+                <button
+                  type="button"
+                  onClick={onGenerateInvoice}
+                  disabled={!canGenerateInvoice}
+                  className="px-2.5 md:px-3 h-8 md:h-9 lg:h-10 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg lg:rounded-xl text-[11px] lg:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm whitespace-nowrap"
+                  title={
+                    canGenerateInvoice
+                      ? "Generate Export Invoice for selected stuffing executions"
+                      : generateInvoiceDisabledReason ||
+                        "Select compatible stuffing executions to generate Export Invoice"
+                  }
+                >
+                  <Receipt className="h-3.5 w-3.5" />
+                  <span>Generate Invoice ({selectedShipments.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDeselect}
+                  className="px-2 py-2 text-xs font-medium text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
+                  title="Clear selected stuffing executions"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
 
           <div className="flex items-center gap-1.5">
             {statsConfig.map((card) => (

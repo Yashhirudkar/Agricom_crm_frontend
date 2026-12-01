@@ -11,6 +11,16 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import ShipmentRefTooltip from "@/modules/shipments/components/ShipmentRefTooltip";
 import { copyToClipboard } from "@/utils/clipboard";
+import {
+  COMBINED_INVOICE_BUYER_PRODUCT_ERROR,
+  COMBINED_INVOICE_SALES_CONTRACT_ERROR,
+  areRowsSameBuyerAndProduct,
+  areRowsSameSalesContract,
+  canSelectCandidateWithSelection,
+  getRowInvoiceInfo,
+  isRowEligibleForInvoiceSelection,
+  isStuffingRowCancelled,
+} from "../utils/stuffingInvoiceSelection";
 
 export default function DocumentsShipmentsTable({
   shipments = [],
@@ -19,23 +29,82 @@ export default function DocumentsShipmentsTable({
   onSortBusinessReference,
   onOpenDocument,
   selectedShipments = [],
+  selectedRowObjects,
   setSelectedShipments,
+  onValidationError,
 }) {
   const router = useRouter();
   const tableScrollRef = useRef(null);
 
-  const handleSelectAll = (e) => {
-    if (e.target.checked) {
-      setSelectedShipments(shipments.map((s) => s.id));
+  const notifyValidationError = (message) => {
+    if (!message) return;
+    if (onValidationError) {
+      onValidationError(message);
     } else {
-      setSelectedShipments([]);
+      toast.error(message);
     }
   };
 
-  const handleSelectOne = (e, id) => {
+  const eligibleShipments = shipments.filter(isRowEligibleForInvoiceSelection);
+  const activeSelectedRows =
+    Array.isArray(selectedRowObjects) && selectedRowObjects.length > 0
+      ? selectedRowObjects
+      : shipments.filter((s) => selectedShipments.includes(s.id));
+
+  const allEligibleSelected =
+    eligibleShipments.length > 0 &&
+    eligibleShipments.every((s) => selectedShipments.includes(s.id));
+
+  const handleSelectAll = (e) => {
+    const eligibleIds = eligibleShipments.map((s) => s.id);
+    const eligibleIdSet = new Set(eligibleIds.map(Number));
+
+    if (!e.target.checked) {
+      setSelectedShipments((prev) =>
+        prev.filter((id) => !eligibleIdSet.has(Number(id))),
+      );
+      return;
+    }
+
+    if (eligibleShipments.length === 0) return;
+
+    const mergedRows = Array.from(
+      new Map(
+        [...activeSelectedRows, ...eligibleShipments].map((r) => [
+          Number(r.id),
+          r,
+        ]),
+      ).values(),
+    );
+    if (!areRowsSameBuyerAndProduct(mergedRows)) {
+      notifyValidationError(COMBINED_INVOICE_BUYER_PRODUCT_ERROR);
+      return;
+    }
+    if (!areRowsSameSalesContract(mergedRows)) {
+      notifyValidationError(COMBINED_INVOICE_SALES_CONTRACT_ERROR);
+      return;
+    }
+
+    setSelectedShipments((prev) =>
+      Array.from(new Set([...prev, ...eligibleIds])),
+    );
+  };
+
+  const handleSelectOne = (e, shipmentRow) => {
     e.stopPropagation();
+    const id = shipmentRow.id;
     if (e.target.checked) {
-      setSelectedShipments((prev) => [...prev, id]);
+      const check = canSelectCandidateWithSelection(
+        activeSelectedRows,
+        shipmentRow,
+      );
+      if (!check.allowed) {
+        if (check.message) notifyValidationError(check.message);
+        return;
+      }
+      setSelectedShipments((prev) =>
+        prev.includes(id) ? prev : [...prev, id],
+      );
     } else {
       setSelectedShipments((prev) => prev.filter((item) => item !== id));
     }
@@ -86,7 +155,7 @@ export default function DocumentsShipmentsTable({
       >
         <table className="shipment-table w-full table-auto whitespace-nowrap text-sm text-left border-collapse">
           <colgroup>
-            <col style={{ width: "40px" }} />
+            <col style={{ width: "140px" }} />
             <col style={{ width: "150px" }} />
             <col style={{ width: "130px" }} />
             <col style={{ width: "180px" }} />
@@ -97,12 +166,18 @@ export default function DocumentsShipmentsTable({
           </colgroup>
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
-              <th className="sticky top-0 z-10 bg-gray-50 px-3 py-3 w-12 text-center">
+              <th className="sticky top-0 z-10 bg-gray-50 px-3 py-3 text-center">
                 <input
                   type="checkbox"
                   onChange={handleSelectAll}
-                  checked={shipments.length > 0 && selectedShipments.length === shipments.length}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
+                  checked={allEligibleSelected}
+                  disabled={eligibleShipments.length === 0}
+                  title={
+                    eligibleShipments.length === 0
+                      ? "No eligible un-invoiced stuffing executions on this page"
+                      : "Select all eligible stuffing executions (same Buyer & Product)"
+                  }
+                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 />
               </th>
               <th className="sticky top-0 z-10 bg-gray-50 px-3 py-3 whitespace-nowrap">
@@ -152,6 +227,16 @@ export default function DocumentsShipmentsTable({
                   : primaryProduct;
 
               const isSelected = selectedShipments.includes(s.id);
+              const {
+                invoiceId: rowInvoiceId,
+                invoiceNumber: rowInvoiceNumber,
+                hasInvoice,
+              } = getRowInvoiceInfo(s);
+              const isCancelled = isStuffingRowCancelled(s);
+              const isEligible = isRowEligibleForInvoiceSelection(s);
+              const selectionCheck = isSelected
+                ? { allowed: true }
+                : canSelectCandidateWithSelection(activeSelectedRows, s);
 
               return (
                 <tr
@@ -160,17 +245,73 @@ export default function DocumentsShipmentsTable({
                   className={`hover:bg-gray-50 transition-colors cursor-pointer ${isSelected ? "bg-blue-50/50" : ""
                     }`}
                 >
-                  {/* Checkbox */}
+                  {/* Selection / Invoice Status Column */}
                   <td
                     className="px-3 py-3 text-center"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={(e) => handleSelectOne(e, s.id)}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600 cursor-pointer"
-                    />
+                    {hasInvoice ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          router.push(`/documents/export-invoices/${rowInvoiceId}`);
+                        }}
+                        className="inline-flex flex-col items-start px-2 py-1 rounded-md text-[10px] leading-tight font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition-colors"
+                        title={`Open Export Invoice ${rowInvoiceNumber || `#${rowInvoiceId}`}`}
+                      >
+                        <span className="text-[9px] uppercase tracking-wide text-emerald-600 font-bold">
+                          Invoice Generated
+                        </span>
+                        <span className="font-mono font-bold">
+                          {rowInvoiceNumber || `INV-${rowInvoiceId}`}
+                        </span>
+                      </button>
+                    ) : isEligible ? (
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!selectionCheck.allowed && selectionCheck.message) {
+                            notifyValidationError(selectionCheck.message);
+                          }
+                        }}
+                        title={
+                          selectionCheck.allowed
+                            ? isSelected
+                              ? "Deselect stuffing execution"
+                              : "Select stuffing execution for Export Invoice"
+                            : selectionCheck.message
+                        }
+                        className={`inline-flex items-center justify-center p-1 rounded ${
+                          selectionCheck.allowed
+                            ? "cursor-pointer"
+                            : "cursor-not-allowed"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={!selectionCheck.allowed}
+                          onChange={(e) => handleSelectOne(e, s)}
+                          className={`h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600 ${
+                            selectionCheck.allowed
+                              ? "cursor-pointer"
+                              : "pointer-events-none opacity-40"
+                          }`}
+                        />
+                      </span>
+                    ) : (
+                      <span
+                        className="text-[11px] font-medium text-gray-400 select-none"
+                        title={
+                          isCancelled
+                            ? "Cancelled record cannot be invoiced"
+                            : "Stuffing execution is not completed"
+                        }
+                      >
+                        —
+                      </span>
+                    )}
                   </td>
 
                   {/* Business Ref */}
@@ -308,17 +449,17 @@ export default function DocumentsShipmentsTable({
                       <button
                         type="button"
                         title={
-                          s.stuffingGroupExportInvoiceId
-                            ? `Open Combined Export Invoice (${s.stuffingGroupExportInvoiceNumber || "#" + s.stuffingGroupExportInvoiceId})`
+                          hasInvoice
+                            ? `Open Export Invoice (${rowInvoiceNumber || "#" + rowInvoiceId})`
                             : s.stuffingGroupId
                               ? "Generate Combined Export Invoice for Stuffing Group"
                               : "Generate / View Export Invoice"
                         }
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (s.stuffingGroupId && s.stuffingGroupExportInvoiceId) {
+                          if (hasInvoice) {
                             router.push(
-                              `/documents/export-invoices/${s.stuffingGroupExportInvoiceId}`,
+                              `/documents/export-invoices/${rowInvoiceId}`,
                             );
                           } else if (s.stuffingGroupId) {
                             router.push(

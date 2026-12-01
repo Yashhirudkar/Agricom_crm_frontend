@@ -19,10 +19,34 @@ export const exportInvoicesApi = {
       },
     }),
 
-  // Preview next number based on contract and manual sequence
-  getNextNumber: (contractNumber, manualSequence) =>
+  // Pre-populate combined ERP data from multiple selected stuffingIds
+  getInitDataFromStuffings: (stuffingIds) =>
+    axiosClient.get(`/export-invoices/init-stuffings`, {
+      params: {
+        stuffingIds: Array.isArray(stuffingIds)
+          ? stuffingIds.join(",")
+          : stuffingIds,
+      },
+    }),
+
+  // Pre-populate combined ERP data from one or more StuffingExecutionGroup IDs
+  getInitDataFromExecutionGroups: (executionGroupIds) =>
+    axiosClient.get(`/export-invoices/init-groups`, {
+      params: {
+        executionGroupIds: Array.isArray(executionGroupIds)
+          ? executionGroupIds.join(",")
+          : executionGroupIds,
+      },
+    }),
+
+  // Preview next number based on independent commercial code (with contractNumber fallback) and manual sequence
+  getNextNumber: (contractNumber, manualSequence, exportCommercialCode) =>
     axiosClient.get(`/export-invoices/next-number`, {
-      params: { contractNumber, manualSequence },
+      params: {
+        contractNumber,
+        manualSequence,
+        ...(exportCommercialCode ? { exportCommercialCode } : {}),
+      },
     }),
 
   // Set initial sequence manually

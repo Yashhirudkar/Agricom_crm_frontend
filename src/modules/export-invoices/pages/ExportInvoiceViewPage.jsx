@@ -1,14 +1,20 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, Printer, Edit2, AlertCircle } from "lucide-react";
 import { exportInvoicesApi } from "../services/exportInvoicesApi";
 import ExportInvoicePrintDocument from "../components/ExportInvoicePrintDocument";
 import { printInvoiceElement } from "../utils/printInvoiceUtil";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export default function ExportInvoiceViewPage({ id }) {
   const router = useRouter();
+  const handleBackToList = useCallback(() => {
+    router.push("/documents/export-invoices");
+  }, [router]);
+
+  useEscapeKey(handleBackToList);
 
   const [loading, setLoading] = useState(true);
   const [invoice, setInvoice] = useState(null);
@@ -64,7 +70,7 @@ export default function ExportInvoiceViewPage({ id }) {
         <p className="text-xs text-gray-600">Could not find export invoice #{id}.</p>
         <button
           type="button"
-          onClick={() => router.push("/documents/export-invoices")}
+          onClick={handleBackToList}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -80,7 +86,7 @@ export default function ExportInvoiceViewPage({ id }) {
       <div className="sticky top-2 z-20 flex items-center justify-between p-2.5 mb-4 bg-white/90 backdrop-blur-md rounded-xl border border-gray-100 shadow-xs print:hidden">
         <button
           type="button"
-          onClick={() => router.push("/documents/export-invoices")}
+          onClick={handleBackToList}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-blue-600 cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />

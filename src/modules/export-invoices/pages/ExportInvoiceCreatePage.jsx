@@ -1,19 +1,33 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, AlertCircle } from "lucide-react";
 import { exportInvoicesApi } from "../services/exportInvoicesApi";
 import ExportInvoiceForm from "../components/ExportInvoiceForm";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 
-export default function ExportInvoiceCreatePage() {
+function ExportInvoiceCreateContent({
+  shipmentId,
+  stuffingGroupId,
+  executionGroupIdsParam,
+  stuffingIdsParam,
+  shipmentIdsParam,
+  targetKey,
+}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const shipmentId = searchParams.get("shipmentId");
-  const stuffingGroupId = searchParams.get("stuffingGroupId");
-  const shipmentIdsParam = searchParams.get("shipmentIds");
+  const handleBackToList = useCallback(() => {
+    router.push("/documents/export-invoices");
+  }, [router]);
 
-  const hasInitTarget = Boolean(stuffingGroupId || shipmentIdsParam || shipmentId);
+  useEscapeKey(handleBackToList);
+  const hasInitTarget = Boolean(
+    stuffingGroupId ||
+      executionGroupIdsParam ||
+      stuffingIdsParam ||
+      shipmentIdsParam ||
+      shipmentId,
+  );
   const [loading, setLoading] = useState(hasInitTarget);
   const [initData, setInitData] = useState(null);
   const [error, setError] = useState(null);
@@ -22,11 +36,15 @@ export default function ExportInvoiceCreatePage() {
     let isMounted = true;
     const loadInit = stuffingGroupId
       ? exportInvoicesApi.getInitDataFromGroup(stuffingGroupId)
-      : shipmentIdsParam
-        ? exportInvoicesApi.getInitDataFromShipments(shipmentIdsParam)
-        : shipmentId
-          ? exportInvoicesApi.getInitData(shipmentId)
-          : null;
+      : executionGroupIdsParam
+        ? exportInvoicesApi.getInitDataFromExecutionGroups(executionGroupIdsParam)
+        : stuffingIdsParam
+          ? exportInvoicesApi.getInitDataFromStuffings(stuffingIdsParam)
+          : shipmentIdsParam
+            ? exportInvoicesApi.getInitDataFromShipments(shipmentIdsParam)
+            : shipmentId
+              ? exportInvoicesApi.getInitData(shipmentId)
+              : null;
 
     if (loadInit) {
       loadInit
@@ -50,9 +68,13 @@ export default function ExportInvoiceCreatePage() {
             err.response?.data?.message ||
             (stuffingGroupId
               ? "Failed to load ERP mapping data for stuffing group #" + stuffingGroupId
-              : shipmentIdsParam
-                ? "Failed to load ERP mapping data for selected shipments"
-                : "Failed to load ERP mapping data for shipment #" + shipmentId);
+              : executionGroupIdsParam
+                ? "Failed to load ERP mapping data for selected execution groups"
+                : stuffingIdsParam
+                  ? "Failed to load ERP mapping data for selected stuffing executions"
+                  : shipmentIdsParam
+                    ? "Failed to load ERP mapping data for selected shipments"
+                    : "Failed to load ERP mapping data for shipment #" + shipmentId);
           setError(msg);
           toast.error(msg);
         })
@@ -63,7 +85,14 @@ export default function ExportInvoiceCreatePage() {
     return () => {
       isMounted = false;
     };
-  }, [shipmentId, stuffingGroupId, shipmentIdsParam, router]);
+  }, [
+    shipmentId,
+    stuffingGroupId,
+    executionGroupIdsParam,
+    stuffingIdsParam,
+    shipmentIdsParam,
+    router,
+  ]);
 
   if (loading) {
     return (
@@ -84,7 +113,7 @@ export default function ExportInvoiceCreatePage() {
         <p className="text-xs text-gray-600">{error}</p>
         <button
           type="button"
-          onClick={() => router.push("/documents/export-invoices")}
+          onClick={handleBackToList}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -94,12 +123,14 @@ export default function ExportInvoiceCreatePage() {
     );
   }
 
+  const formKey = initData ? `loaded-${targetKey}` : `manual-${targetKey}`;
+
   return (
     <div className="p-3 sm:p-4 lg:p-6 max-w-[1600px] mx-auto">
       <div className="mb-3">
         <button
           type="button"
-          onClick={() => router.push("/documents/export-invoices")}
+          onClick={handleBackToList}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-blue-600 cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -107,7 +138,36 @@ export default function ExportInvoiceCreatePage() {
         </button>
       </div>
 
-      <ExportInvoiceForm initialData={initData} isEdit={false} />
+      <ExportInvoiceForm key={formKey} initialData={initData} isEdit={false} />
     </div>
+  );
+}
+
+export default function ExportInvoiceCreatePage() {
+  const searchParams = useSearchParams();
+  const shipmentId = searchParams.get("shipmentId");
+  const stuffingGroupId = searchParams.get("stuffingGroupId");
+  const executionGroupIdsParam = searchParams.get("executionGroupIds");
+  const stuffingIdsParam = searchParams.get("stuffingIds");
+  const shipmentIdsParam = searchParams.get("shipmentIds");
+
+  const targetKey = [
+    stuffingGroupId || "",
+    executionGroupIdsParam || "",
+    stuffingIdsParam || "",
+    shipmentIdsParam || "",
+    shipmentId || "",
+  ].join("|");
+
+  return (
+    <ExportInvoiceCreateContent
+      key={targetKey}
+      shipmentId={shipmentId}
+      stuffingGroupId={stuffingGroupId}
+      executionGroupIdsParam={executionGroupIdsParam}
+      stuffingIdsParam={stuffingIdsParam}
+      shipmentIdsParam={shipmentIdsParam}
+      targetKey={targetKey}
+    />
   );
 }

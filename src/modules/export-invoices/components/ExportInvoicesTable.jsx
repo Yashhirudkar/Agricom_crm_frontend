@@ -97,9 +97,19 @@ export default function ExportInvoicesTable({
                     <span>{inv.invoiceNumber}</span>
                     {(inv.isMultiShipment ||
                       inv.stuffingGroupId ||
+                      inv.stuffingGroupLink?.stuffingGroupId ||
+                      (Array.isArray(inv.stuffingIds) && inv.stuffingIds.length > 1) ||
+                      (Array.isArray(inv.stuffingGroupLink?.shipmentIds) &&
+                        inv.stuffingGroupLink.shipmentIds.length > 1) ||
                       (Array.isArray(inv.shipmentIds) && inv.shipmentIds.length > 1)) && (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        Grouped ({inv.shipmentIds?.length || inv.goodsItems?.length || 2})
+                        Grouped (
+                        {inv.shipmentIds?.length ||
+                          inv.stuffingGroupLink?.shipmentIds?.length ||
+                          inv.stuffingIds?.length ||
+                          inv.goodsItems?.length ||
+                          2}
+                        )
                       </span>
                     )}
                   </div>

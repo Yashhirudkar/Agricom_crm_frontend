@@ -80,6 +80,18 @@ export default function ExportInvoiceListPage() {
     setReloadKey((prev) => prev + 1);
   };
 
+  const handlePreviewInvoice = async (inv) => {
+    setPreviewInvoice(inv);
+    try {
+      const res = await exportInvoicesApi.getInvoice(inv.id);
+      if (res?.data) {
+        setPreviewInvoice(res.data);
+      }
+    } catch (err) {
+      console.warn("Using list invoice snapshot for preview:", err);
+    }
+  };
+
   const handleDelete = async (invoice) => {
     if (!confirm(`Are you sure you want to delete invoice ${invoice.invoiceNumber}?`)) {
       return;
@@ -153,7 +165,7 @@ export default function ExportInvoiceListPage() {
           <ExportInvoicesTable
             invoices={invoices}
             loading={loading}
-            onPreview={(inv) => setPreviewInvoice(inv)}
+            onPreview={handlePreviewInvoice}
             onDelete={handleDelete}
           />
         </div>

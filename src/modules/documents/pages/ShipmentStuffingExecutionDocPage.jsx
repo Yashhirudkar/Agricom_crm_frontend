@@ -1,5 +1,7 @@
 "use client";
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { FileText, AlertCircle, RefreshCw, FileSpreadsheet } from "lucide-react";
 import { shipmentsApi } from "@/modules/shipments/services/shipmentsApi";
 import ShipmentsFilter from "@/modules/shipments/components/ShipmentsFilter";
@@ -10,8 +12,13 @@ import ShipmentStuffingExecutionModal from "@/modules/shipments/components/Shipm
 import ContractViewModal from "@/modules/sales-contracts/components/ContractViewModal";
 import Pagination from "@/components/common/Pagination";
 import { usePermissions } from "@/hooks/usePermissions";
+import {
+  isRowEligibleForInvoiceSelection,
+  validateCombinedSelection,
+} from "../utils/stuffingInvoiceSelection";
 
 export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) {
+  const router = useRouter();
   const { hasPermission } = usePermissions();
 
   // Sorting and pagination state
@@ -60,6 +67,99 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
   const [editShipment, setEditShipment] = useState(null); // Edit modal target
   const [viewContractId, setViewContractId] = useState(null); // Contract modal target
   const [selectedShipments, setSelectedShipments] = useState([]);
+  const [selectedShipmentDetailsById, setSelectedShipmentDetailsById] = useState({});
+  const selectedShipmentsRef = useRef([]);
+
+  useEffect(() => {
+    selectedShipmentsRef.current = selectedShipments;
+  }, [selectedShipments]);
+
+  const updateSelectedShipments = useCallback(
+    (updaterOrNextIds) => {
+      const prevIds = selectedShipmentsRef.current;
+      const resolvedNext =
+        typeof updaterOrNextIds === "function"
+          ? updaterOrNextIds(prevIds)
+          : updaterOrNextIds;
+      const normalizedNext = Array.isArray(resolvedNext) ? resolvedNext : [];
+      selectedShipmentsRef.current = normalizedNext;
+      setSelectedShipments(normalizedNext);
+      setSelectedShipmentDetailsById((prevDetails) => {
+        const selectedSet = new Set(normalizedNext.map(Number));
+        if (selectedSet.size === 0) {
+          return Object.keys(prevDetails).length === 0 ? prevDetails : {};
+        }
+        const nextDetails = {};
+        for (const id of selectedSet) {
+          const match = shipments.find((s) => Number(s.id) === id);
+          if (match) {
+            nextDetails[id] = match;
+          } else if (prevDetails[id]) {
+            nextDetails[id] = prevDetails[id];
+          }
+        }
+        return nextDetails;
+      });
+    },
+    [shipments],
+  );
+
+  const selectedShipmentObjects = useMemo(
+    () =>
+      selectedShipments
+        .map(
+          (id) =>
+            shipments.find((s) => Number(s.id) === Number(id)) ||
+            selectedShipmentDetailsById[Number(id)],
+        )
+        .filter(Boolean),
+    [selectedShipments, selectedShipmentDetailsById, shipments],
+  );
+
+  const showSelectionValidationError = useCallback((message) => {
+    setToastMsg({ msg: message, type: "error" });
+    setTimeout(() => setToastMsg(null), 3500);
+    toast.error(message);
+  }, []);
+
+  const invoiceSelectionValidation = useMemo(
+    () => validateCombinedSelection(selectedShipmentObjects),
+    [selectedShipmentObjects],
+  );
+
+  const handleGenerateCombinedInvoice = () => {
+    const selectedObjs =
+      selectedShipmentObjects.length === selectedShipments.length
+        ? selectedShipmentObjects
+        : shipments.filter((s) => selectedShipments.includes(s.id));
+
+    if (selectedObjs.length === 0) return;
+
+    const validation = validateCombinedSelection(selectedObjs);
+    if (!validation.valid) {
+      if (validation.message) {
+        showSelectionValidationError(validation.message);
+      }
+      return;
+    }
+
+    // Existing single stuffing / single shipment flow (unchanged)
+    if (selectedObjs.length === 1) {
+      const single = selectedObjs[0];
+      if (single.stuffingGroupId) {
+        router.push(
+          `/documents/export-invoices/new?stuffingGroupId=${single.stuffingGroupId}`,
+        );
+      } else {
+        router.push(`/documents/export-invoices/new?shipmentId=${single.id}`);
+      }
+      return;
+    }
+
+    router.push(
+      `/documents/export-invoices/new?stuffingIds=${validation.stuffingIds.join(",")}`,
+    );
+  };
 
   // Filter update handler preserving pagination & filters
   const handleSetFilters = useCallback((updater) => {
@@ -127,9 +227,34 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
       };
       const res = await shipmentsApi.getShipments(queryParams);
       if (res?.data) {
-        setShipments(res.data.data || []);
+        const freshRows = res.data.data || [];
+        setShipments(freshRows);
         setTotal(res.data.total || 0);
         setTotalPages(res.data.totalPages || 0);
+        const freshById = new Map(freshRows.map((r) => [Number(r.id), r]));
+        setSelectedShipments((prevIds) =>
+          prevIds.filter((id) => {
+            const fresh = freshById.get(Number(id));
+            return fresh ? isRowEligibleForInvoiceSelection(fresh) : true;
+          }),
+        );
+        setSelectedShipmentDetailsById((prevDetails) => {
+          if (Object.keys(prevDetails).length === 0) return prevDetails;
+          let updated = false;
+          const nextDetails = { ...prevDetails };
+          for (const row of freshRows) {
+            const rId = Number(row?.id);
+            if (rId && nextDetails[rId]) {
+              if (!isRowEligibleForInvoiceSelection(row)) {
+                delete nextDetails[rId];
+              } else {
+                nextDetails[rId] = row;
+              }
+              updated = true;
+            }
+          }
+          return updated ? nextDetails : prevDetails;
+        });
       }
     } catch (err) {
       console.error(err);
@@ -177,7 +302,15 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
   };
 
   useEffect(() => {
-    fetchShipments();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        fetchShipments();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchShipments]);
 
   // RBAC Permission Guard
@@ -261,7 +394,10 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
             onReset={handleResetFilters}
             total={total}
             selectedShipments={selectedShipments}
-            onDeselect={() => setSelectedShipments([])}
+            onGenerateInvoice={handleGenerateCombinedInvoice}
+            canGenerateInvoice={invoiceSelectionValidation.valid}
+            generateInvoiceDisabledReason={invoiceSelectionValidation.message || ""}
+            onDeselect={() => updateSelectedShipments([])}
           />
         </div>
 
@@ -269,7 +405,9 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
           shipments={shipments}
           loading={loading}
           selectedShipments={selectedShipments}
-          setSelectedShipments={setSelectedShipments}
+          selectedRowObjects={selectedShipmentObjects}
+          setSelectedShipments={updateSelectedShipments}
+          onValidationError={showSelectionValidationError}
           onRowClick={(s) => setActiveShipment(s)}
           onSortBusinessReference={handleSortBusinessReference}
           onOpenDocument={(s) => setStuffingShipment(s)}

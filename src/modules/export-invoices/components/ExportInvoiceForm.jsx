@@ -44,11 +44,23 @@ const resolveBackendUrl = (url) => {
 
 export default function ExportInvoiceForm({ initialData = null, isEdit = false }) {
   const router = useRouter();
+  const groupStuffingIds = Array.isArray(initialData?.stuffingIds)
+    ? initialData.stuffingIds
+    : Array.isArray(initialData?.metadata?.stuffingIds)
+      ? initialData.metadata.stuffingIds
+      : [];
+  const executionGroupIds = Array.isArray(initialData?.executionGroupIds)
+    ? initialData.executionGroupIds
+    : Array.isArray(initialData?.metadata?.executionGroupIds)
+      ? initialData.metadata.executionGroupIds
+      : [];
   const isMultiShipment = Boolean(
     initialData?.isMultiShipment ||
       initialData?.stuffingGroupId ||
       initialData?.metadata?.isMultiShipment ||
       initialData?.metadata?.stuffingGroupId ||
+      groupStuffingIds.length > 1 ||
+      executionGroupIds.length > 1 ||
       (Array.isArray(initialData?.shipmentIds) && initialData.shipmentIds.length > 1) ||
       (Array.isArray(initialData?.metadata?.shipmentIds) &&
         initialData.metadata.shipmentIds.length > 1),
@@ -75,6 +87,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     invoiceNumber: initialData?.invoiceNumber || "",
     sequenceNumber: initialData?.sequenceNumber || 30,
     isManualFirstSequence: initialData?.isManualFirstSequence || false,
+    exportCommercialCode:
+      initialData?.exportCommercialCode ||
+      initialData?.salesContract?.exportCommercialCode ||
+      "",
     invoiceDate: initialData?.invoiceDate || new Date().toISOString().split("T")[0],
     status: initialData?.status || "Draft",
     exporterRef: initialData?.exporterRef || "I.E.C. NO.0307027422",
@@ -592,10 +608,12 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     const seq = parseInt(seqVal, 10);
     if (isNaN(seq) || seq <= 0) return;
 
+    const suffixCode = formData.exportCommercialCode || formData.sellerOrderNo;
     try {
       const res = await exportInvoicesApi.getNextNumber(
         formData.sellerOrderNo,
-        seq
+        seq,
+        formData.exportCommercialCode
       );
       if (res?.data?.invoiceNumber) {
         setFormData((prev) => ({
@@ -607,7 +625,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     } catch {
       // Fallback local string construction
       const pad = String(seq).padStart(3, "0");
-      const cleanContract = (formData.sellerOrderNo || "SC000000").replace(
+      const cleanContract = (suffixCode || "SC000000").replace(
         /\s+/g,
         ""
       );
@@ -687,6 +705,12 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       salesContractId: formData.salesContractId || null,
       shipmentId: formData.shipmentId || null,
       ...(isMultiShipment && stuffingGroupId ? { stuffingGroupId } : {}),
+      ...(isMultiShipment && executionGroupIds.length > 0
+        ? { executionGroupIds }
+        : {}),
+      ...(isMultiShipment && groupStuffingIds.length > 1
+        ? { stuffingIds: groupStuffingIds }
+        : {}),
       ...(isMultiShipment && groupShipmentIds.length > 1
         ? { shipmentIds: groupShipmentIds }
         : {}),
@@ -837,7 +861,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               Invoice Header &amp; Sequence Numbering
             </h2>
             <div className="text-[11px] text-gray-400">
-              Format: <span className="font-mono font-bold text-gray-700">EXP-{String(formData.sequenceNumber).padStart(3, "0")}-{formData.sellerOrderNo || "SC..."}</span>
+              Format: <span className="font-mono font-bold text-gray-700">EXP-{String(formData.sequenceNumber).padStart(3, "0")}-{formData.exportCommercialCode || formData.sellerOrderNo || "SC..."}</span>
             </div>
           </div>
 
@@ -1972,6 +1996,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     ...(initialData?.metadata || {}),
                     isMultiShipment: true,
                     ...(stuffingGroupId ? { stuffingGroupId } : {}),
+                    ...(executionGroupIds.length > 0 ? { executionGroupIds } : {}),
+                    ...(groupStuffingIds.length > 1
+                      ? { stuffingIds: groupStuffingIds }
+                      : {}),
                     ...(groupShipmentIds.length > 0
                       ? { shipmentIds: groupShipmentIds }
                       : {}),
