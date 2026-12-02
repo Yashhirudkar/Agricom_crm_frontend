@@ -96,6 +96,7 @@ function PartnerDrawer({
   partnerRoles = [],
   products = [],
   onSelectExistingPartner,
+  onDnbSaved,
 }) {
   const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const [activeTab, setActiveTab] = useState("general");
@@ -483,6 +484,7 @@ function PartnerDrawer({
         setProductInfoText("");
       }
     }
+    setDnbDraft(null);
   }, [isOpen, editData, reset, applyDnbImportToPartnerForm]);
 
   const onFormSubmit = (data) => {
@@ -541,8 +543,16 @@ function PartnerDrawer({
       payload.annualTurnover = null;
     }
 
-    if (!editData && dnbDraft) {
-      if (dnbDraft.annualTurnover !== undefined && dnbDraft.annualTurnover !== "" && dnbDraft.annualTurnover !== null) {
+    if (dnbDraft) {
+      if (dnbDraft.yearOfEstablishment && !payload.yearOfEstablishment) {
+        payload.yearOfEstablishment = parseInt(dnbDraft.yearOfEstablishment, 10);
+      }
+      if (
+        dnbDraft.annualTurnover !== undefined &&
+        dnbDraft.annualTurnover !== "" &&
+        dnbDraft.annualTurnover !== null &&
+        payload.annualTurnover === null
+      ) {
         payload.annualTurnover = Number(dnbDraft.annualTurnover);
       }
       if (dnbDraft.selectedFile) {
@@ -931,6 +941,7 @@ function PartnerDrawer({
                   onDnbDraftChange={setDnbDraft}
                   onApplyPartnerImport={applyDnbImportToPartnerForm}
                   onSwitchToExistingPartner={handleDuplicateSwitchToExisting}
+                  onDnbSaved={onDnbSaved}
                 />
               )}
 
@@ -1301,6 +1312,7 @@ function PartnerDrawer({
                   onDnbDraftChange={setDnbDraft}
                   onApplyPartnerImport={applyDnbImportToPartnerForm}
                   onSwitchToExistingPartner={handleDuplicateSwitchToExisting}
+                  onDnbSaved={onDnbSaved}
                 />
               )}
 

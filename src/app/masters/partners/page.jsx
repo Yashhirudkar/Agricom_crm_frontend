@@ -32,6 +32,7 @@ import PartnerDrawer from "@/components/masters/partners/PartnerDrawer";
 import PartnerFollowUpDrawer from "@/components/masters/partners/PartnerFollowUpDrawer";
 import PartnerQuotationsDrawer from "@/components/masters/partners/PartnerQuotationsDrawer";
 import PermanentDeleteModal from "@/components/common/PermanentDeleteModal";
+import { buildDnbReportFormData } from "@/components/masters/partners/dnb-import/dnbImportApi";
 
 function PartnersContent() {
   const dispatch = useDispatch();
@@ -248,20 +249,48 @@ function PartnersContent() {
     setFollowUpPartner(null);
   };
 
+  const uploadPartnerDnbDraft = async (partnerId, dnbDraft) => {
+    if (!partnerId || !dnbDraft?.selectedFile) return false;
+    const formData = await buildDnbReportFormData(dnbDraft, dnbDraft.selectedFile, {
+      source: dnbDraft.source || "MANUAL",
+    });
+    await axiosClient.post(`/masters/partners/${partnerId}/dnb-reports`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return true;
+  };
+
   const handleModalSubmit = async (payload) => {
     setIsSaving(true);
 
     try {
+      const { dnbDraft, ...partnerPayload } = payload;
+
       if (editData) {
-        await dispatch(updatePartner({ id: editData.id, ...payload })).unwrap();
-        showToast("Partner updated successfully");
+        await dispatch(updatePartner({ id: editData.id, ...partnerPayload })).unwrap();
+        if (dnbDraft?.selectedFile) {
+          try {
+            await uploadPartnerDnbDraft(editData.id, dnbDraft);
+            showToast("Partner & D&B Report updated successfully");
+          } catch (dnbErr) {
+            console.error("Failed to upload D&B report on partner update", dnbErr);
+            showToast("Partner updated, but D&B report upload failed", "warning");
+          }
+          reFetchPartners();
+        } else {
+          showToast("Partner updated successfully");
+        }
       } else {
-        const createPayload = { ...payload };
-        const dnbDraft = createPayload.dnbDraft;
+        const createPayload = { ...partnerPayload };
         if (dnbDraft?.yearOfEstablishment && !createPayload.yearOfEstablishment) {
           createPayload.yearOfEstablishment = parseInt(dnbDraft.yearOfEstablishment, 10);
         }
-        if (dnbDraft?.annualTurnover !== undefined && dnbDraft.annualTurnover !== null && dnbDraft.annualTurnover !== "" && !createPayload.annualTurnover) {
+        if (
+          dnbDraft?.annualTurnover !== undefined &&
+          dnbDraft.annualTurnover !== null &&
+          dnbDraft.annualTurnover !== "" &&
+          !createPayload.annualTurnover
+        ) {
           createPayload.annualTurnover = Number(dnbDraft.annualTurnover);
         }
 
@@ -269,21 +298,7 @@ function PartnersContent() {
 
         if (dnbDraft && dnbDraft.selectedFile) {
           try {
-            const formData = new FormData();
-            formData.append("file", dnbDraft.selectedFile);
-            formData.append("reportDate", dnbDraft.reportDate || new Date().toISOString().split("T")[0]);
-            formData.append("riskFactor", dnbDraft.riskFactor || "LOW");
-            formData.append("creditLimit", dnbDraft.creditLimit || 0);
-            formData.append("failureScore", dnbDraft.failureScore || "MODERATE");
-            formData.append("paydex", dnbDraft.paydex || 0);
-            formData.append("dnbRating", (dnbDraft.dnbRating || "EE1").toUpperCase().trim());
-            if (dnbDraft.annualTurnover !== undefined && dnbDraft.annualTurnover !== null && dnbDraft.annualTurnover !== "") {
-              formData.append("annualTurnover", dnbDraft.annualTurnover);
-            }
-
-            await axiosClient.post(`/masters/partners/${createdPartner.id}/dnb-reports`, formData, {
-              headers: { "Content-Type": "multipart/form-data" },
-            });
+            await uploadPartnerDnbDraft(createdPartner.id, dnbDraft);
             showToast("Partner & D&B Report created successfully");
           } catch (dnbErr) {
             console.error("Failed to upload D&B report on partner creation", dnbErr);
@@ -440,6 +455,7 @@ function PartnersContent() {
         partnerRoles={partnerRoles}
         products={products}
         onSelectExistingPartner={handleSelectExistingPartner}
+        onDnbSaved={() => reFetchPartners()}
       />
 
       <PartnerFollowUpDrawer

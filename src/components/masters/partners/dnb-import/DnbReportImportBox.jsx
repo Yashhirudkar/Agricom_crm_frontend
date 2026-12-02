@@ -13,106 +13,11 @@ import {
   X,
   Paperclip,
   Building2,
-  ChevronDown,
-  ChevronUp,
   UserCheck,
   RefreshCw,
 } from "lucide-react";
-import {
-  extractClipboardImportFile,
-  formatInrPreview,
-  formatExchangeRatePreview,
-} from "./dnbImportApi";
-
-function ConfidenceBadge({ confidence, needsReview }) {
-  if (!confidence) return null;
-  const isLow = Boolean(needsReview || confidence < 80);
-  const style = isLow
-    ? "bg-amber-100 text-amber-800 border-amber-300"
-    : confidence >= 90
-      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-      : "bg-blue-100 text-blue-800 border-blue-200";
-
-  return (
-    <span
-      className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border whitespace-nowrap ${style}`}
-      title={
-        isLow
-          ? "Confidence below 80% — Suggested only (not auto-filled). Review or edit before applying."
-          : "High confidence — auto-filled into CRM"
-      }
-    >
-      {confidence}%{isLow ? " Review" : ""}
-    </span>
-  );
-}
-
-function EditablePreviewField({
-  label,
-  field,
-  type = "text",
-  onChange,
-  onAcceptSuggestion,
-  displayOverride = null,
-  readOnly = false,
-  className = "",
-}) {
-  if (!field || field.value === null || field.value === undefined || field.value === "") {
-    return null;
-  }
-
-  const isLowConf = Boolean(field.needsReview || Number(field.confidence ?? 0) < 80);
-
-  return (
-    <div
-      className={`rounded-lg p-2.5 border transition-colors ${className} ${
-        isLowConf
-          ? "bg-amber-50/90 border-amber-300"
-          : "bg-white border-emerald-100"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-1 mb-1">
-        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider truncate">
-          {label}
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          <ConfidenceBadge
-            confidence={field.confidence}
-            needsReview={field.needsReview}
-          />
-          {isLowConf && typeof onAcceptSuggestion === "function" && (
-            <button
-              type="button"
-              onClick={onAcceptSuggestion}
-              className="px-1.5 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[9px] font-bold transition-colors cursor-pointer"
-              title="Accept suggestion and auto-fill into CRM form"
-            >
-              Apply
-            </button>
-          )}
-        </div>
-      </div>
-      {readOnly || !onChange ? (
-        <span className="text-xs font-extrabold text-gray-800 block break-words" title={String(displayOverride ?? field.value)}>
-          {displayOverride ?? field.value}
-        </span>
-      ) : (
-        <input
-          type={type}
-          step={type === "number" ? "any" : undefined}
-          value={field.value ?? ""}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full text-xs font-bold text-gray-800 bg-transparent border-b border-transparent hover:border-gray-200 focus:border-[#007aff] focus:outline-none py-0.5"
-        />
-      )}
-      {isLowConf && (
-        <p className="text-[9px] font-semibold text-amber-700 mt-1">
-          Suggested only (&lt;80% confidence) — edit or click Apply to fill CRM.
-        </p>
-      )}
-    </div>
-  );
-}
+import { extractClipboardImportFile } from "./dnbImportApi";
+import DnbExtractedFieldsGrid from "./DnbExtractedFieldsGrid";
 
 export default function DnbReportImportBox({
   importState,
@@ -132,7 +37,6 @@ export default function DnbReportImportBox({
   const pdfInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [pasteHint, setPasteHint] = useState("");
-  const [showAllDetails, setShowAllDetails] = useState(false);
 
   const handleFiles = useCallback(
     (fileList) => {
@@ -245,11 +149,6 @@ export default function DnbReportImportBox({
   };
 
   const report = importState.report;
-  const fin = report?.financial;
-  const rateText = formatExchangeRatePreview(
-    fin?.exchangeRate,
-    fin?.originalCurrency?.value
-  );
 
   const duplicate = importState.duplicateMatch;
   const showDuplicateAlert =
@@ -479,66 +378,6 @@ export default function DnbReportImportBox({
             )}
           </div>
 
-          {/* Primary Financial Conversion Summary */}
-          {fin?.annualSalesOriginal?.value !== null && fin?.annualSalesOriginal?.value !== undefined && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-white/95 rounded-lg p-2.5 border border-emerald-200">
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Original Sales
-                  </span>
-                  <ConfidenceBadge
-                    confidence={fin.annualSalesOriginal.confidence}
-                    needsReview={fin.annualSalesOriginal.needsReview}
-                  />
-                </div>
-                <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
-                  {fin.detectedValueDisplay || fin.annualSalesOriginal.value}
-                </span>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                    Currency
-                  </span>
-                  <ConfidenceBadge
-                    confidence={fin.originalCurrency?.confidence}
-                    needsReview={fin.originalCurrency?.needsReview}
-                  />
-                </div>
-                <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
-                  {fin.originalCurrency?.value || "Not Detected"}
-                </span>
-              </div>
-
-              <div>
-                <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                  Exchange Rate
-                </span>
-                <span className="text-xs font-bold text-gray-700 mt-0.5 block">
-                  {rateText || (fin.originalCurrency?.value === "INR" ? "1 INR = ₹1.00" : "-")}
-                </span>
-                {fin.exchangeRateDate && (
-                  <span className="text-[9px] text-gray-400 block">
-                    {fin.exchangeRateDate}
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                  Converted (INR)
-                </span>
-                <span className="text-xs font-extrabold text-emerald-700 mt-0.5 block">
-                  {fin.annualSalesInr?.value !== null && fin.annualSalesInr?.value !== undefined
-                    ? `${formatInrPreview(fin.annualSalesInr.value)} INR`
-                    : "Enter Manually"}
-                </span>
-              </div>
-            </div>
-          )}
-
           {/* Low-Confidence Suggested Fields (< 80% — Not Auto-Filled Yet) */}
           {suggestedFields.length > 0 && (
             <div className="rounded-lg border border-amber-300 bg-amber-50/90 p-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -560,224 +399,15 @@ export default function DnbReportImportBox({
             </div>
           )}
 
-          {/* Key Extracted CRM & D&B Fields (Editable Inline) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <EditablePreviewField
-              label="Company Name"
-              field={report.companyInfo?.companyName}
-              onChange={(v) => onUpdateField?.("companyInfo", "companyName", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("companyInfo", "companyName")}
-              className="col-span-2 sm:col-span-2"
-            />
-            <EditablePreviewField
-              label="D-U-N-S"
-              field={report.companyInfo?.dunsNumber}
-              onChange={(v) => onUpdateField?.("companyInfo", "dunsNumber", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("companyInfo", "dunsNumber")}
-            />
-            <EditablePreviewField
-              label="Address"
-              field={report.address?.fullAddress}
-              onChange={(v) => onUpdateField?.("address", "fullAddress", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("address", "fullAddress")}
-              className="col-span-2 sm:col-span-3"
-            />
-            <EditablePreviewField
-              label="Street"
-              field={report.address?.street}
-              onChange={(v) => onUpdateField?.("address", "street", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("address", "street")}
-            />
-            <EditablePreviewField
-              label="Postal Code"
-              field={report.address?.postalCode}
-              onChange={(v) => onUpdateField?.("address", "postalCode", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("address", "postalCode")}
-            />
-            <EditablePreviewField
-              label="City"
-              field={report.address?.city}
-              onChange={(v) => onUpdateField?.("address", "city", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("address", "city")}
-            />
-            <EditablePreviewField
-              label="Country"
-              field={report.address?.country}
-              onChange={(v) => onUpdateField?.("address", "country", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("address", "country")}
-            />
-            <EditablePreviewField
-              label="Phone"
-              field={report.contact?.phone}
-              onChange={(v) => onUpdateField?.("contact", "phone", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("contact", "phone")}
-            />
-            <EditablePreviewField
-              label="Email"
-              field={report.contact?.email}
-              onChange={(v) => onUpdateField?.("contact", "email", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("contact", "email")}
-            />
-            <EditablePreviewField
-              label="Website"
-              field={report.contact?.website}
-              onChange={(v) => onUpdateField?.("contact", "website", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("contact", "website")}
-            />
-            <EditablePreviewField
-              label="Employees"
-              type="number"
-              field={report.employees?.employeeCount}
-              onChange={(v) => onUpdateField?.("employees", "employeeCount", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("employees", "employeeCount")}
-            />
-            <EditablePreviewField
-              label="Year Established"
-              type="number"
-              field={report.companyAge?.yearEstablished}
-              onChange={(v) => onUpdateField?.("companyAge", "yearEstablished", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("companyAge", "yearEstablished")}
-            />
-            <EditablePreviewField
-              label="Financial Date"
-              field={report.financial?.latestFinancialDate}
-              onChange={(v) => onUpdateField?.("financial", "latestFinancialDate", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("financial", "latestFinancialDate")}
-            />
-            <EditablePreviewField
-              label="D&B Rating"
-              field={report.risk?.dnbRating}
-              onChange={(v) => onUpdateField?.("risk", "dnbRating", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("risk", "dnbRating")}
-            />
-            <EditablePreviewField
-              label="Credit Limit (INR)"
-              field={report.risk?.creditLimitInr?.value !== null ? report.risk?.creditLimitInr : report.risk?.creditLimitOriginal}
-              displayOverride={
-                report.risk?.creditLimitInr?.value !== null
-                  ? formatInrPreview(report.risk.creditLimitInr.value)
-                  : report.risk?.creditLimitOriginal?.value !== null
-                    ? `${report.risk.creditLimitOriginal.value} ${report.risk.creditLimitCurrency?.value || ""}`
-                    : null
-              }
-              onAcceptSuggestion={() => onAcceptSuggestion?.("risk", report.risk?.creditLimitInr?.value !== null ? "creditLimitInr" : "creditLimitOriginal")}
-              readOnly
-            />
-            <EditablePreviewField
-              label="PAYDEX Score"
-              type="number"
-              field={report.risk?.paydex}
-              onChange={(v) => onUpdateField?.("risk", "paydex", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("risk", "paydex")}
-            />
-            <EditablePreviewField
-              label="Failure Score"
-              type="number"
-              field={report.risk?.failureScore}
-              onChange={(v) => onUpdateField?.("risk", "failureScore", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("risk", "failureScore")}
-            />
-            <EditablePreviewField
-              label="Risk Class"
-              field={report.risk?.riskClass}
-              onChange={(v) => onUpdateField?.("risk", "riskClass", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("risk", "riskClass")}
-            />
-            <EditablePreviewField
-              label="Industry"
-              field={report.business?.industry}
-              onChange={(v) => onUpdateField?.("business", "industry", v)}
-              onAcceptSuggestion={() => onAcceptSuggestion?.("business", "industry")}
-              className="col-span-2 sm:col-span-2"
-            />
-            <EditablePreviewField
-              label="VAT / Reg No"
-              field={report.companyInfo?.vatNumber?.value ? report.companyInfo?.vatNumber : report.companyInfo?.registrationNumber}
-              onChange={(v) =>
-                onUpdateField?.(
-                  "companyInfo",
-                  report.companyInfo?.vatNumber?.value ? "vatNumber" : "registrationNumber",
-                  v
-                )
-              }
-              onAcceptSuggestion={() =>
-                onAcceptSuggestion?.(
-                  "companyInfo",
-                  report.companyInfo?.vatNumber?.value ? "vatNumber" : "registrationNumber"
-                )
-              }
-            />
-          </div>
-
-          {/* Expandable Full Details Section */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowAllDetails((s) => !s)}
-              className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 cursor-pointer"
-            >
-              {showAllDetails ? (
-                <>
-                  <ChevronUp className="h-3.5 w-3.5" /> Hide Extended D&amp;B Fields (Parent, Directors, Business &amp; Additional Info)
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-3.5 w-3.5" /> Show Extended D&amp;B Fields (Parent, Directors, Business &amp; Additional Info)
-                </>
-              )}
-            </button>
-
-            {showAllDetails && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2">
-                <EditablePreviewField label="Trade Name" field={report.companyInfo?.tradeName} onChange={(v) => onUpdateField?.("companyInfo", "tradeName", v)} />
-                <EditablePreviewField label="Legal Form" field={report.companyInfo?.legalForm} onChange={(v) => onUpdateField?.("companyInfo", "legalForm", v)} />
-                <EditablePreviewField label="Ownership" field={report.companyInfo?.ownership} onChange={(v) => onUpdateField?.("companyInfo", "ownership", v)} />
-                <EditablePreviewField label="Company Status" field={report.companyInfo?.companyStatus} onChange={(v) => onUpdateField?.("companyInfo", "companyStatus", v)} />
-                <EditablePreviewField label="Headquarters" field={report.companyInfo?.headquarters} onChange={(v) => onUpdateField?.("companyInfo", "headquarters", v)} />
-                <EditablePreviewField label="Branch Indicator" field={report.companyInfo?.branchIndicator} onChange={(v) => onUpdateField?.("companyInfo", "branchIndicator", v)} />
-                <EditablePreviewField label="Street" field={report.address?.street} onChange={(v) => onUpdateField?.("address", "street", v)} />
-                <EditablePreviewField label="State / Province" field={report.address?.stateProvince} onChange={(v) => onUpdateField?.("address", "stateProvince", v)} />
-                <EditablePreviewField label="Postal Code" field={report.address?.postalCode} onChange={(v) => onUpdateField?.("address", "postalCode", v)} />
-                <EditablePreviewField label="Mobile" field={report.contact?.mobile} onChange={(v) => onUpdateField?.("contact", "mobile", v)} />
-                <EditablePreviewField label="Fax" field={report.contact?.fax} onChange={(v) => onUpdateField?.("contact", "fax", v)} />
-                <EditablePreviewField label="Line of Business" field={report.business?.lineOfBusiness} onChange={(v) => onUpdateField?.("business", "lineOfBusiness", v)} />
-                <EditablePreviewField label="SIC Code" field={report.business?.sicCode} onChange={(v) => onUpdateField?.("business", "sicCode", v)} />
-                <EditablePreviewField label="NAICS Code" field={report.business?.naicsCode} onChange={(v) => onUpdateField?.("business", "naicsCode", v)} />
-                <EditablePreviewField label="Business Description" field={report.business?.businessDescription} onChange={(v) => onUpdateField?.("business", "businessDescription", v)} />
-                <EditablePreviewField label="Delinquency Score" type="number" field={report.risk?.delinquencyScore} onChange={(v) => onUpdateField?.("risk", "delinquencyScore", v)} />
-                <EditablePreviewField label="Stress Score" type="number" field={report.risk?.financialStressScore} onChange={(v) => onUpdateField?.("risk", "financialStressScore", v)} />
-                <EditablePreviewField label="Risk Recommendation" field={report.risk?.riskRecommendation} onChange={(v) => onUpdateField?.("risk", "riskRecommendation", v)} />
-                <EditablePreviewField label="Parent Company" field={report.parent?.parentCompany} onChange={(v) => onUpdateField?.("parent", "parentCompany", v)} />
-                <EditablePreviewField label="Global Parent" field={report.parent?.globalParent} onChange={(v) => onUpdateField?.("parent", "globalParent", v)} />
-                <EditablePreviewField label="Ultimate Parent" field={report.parent?.ultimateParent} onChange={(v) => onUpdateField?.("parent", "ultimateParent", v)} />
-                <EditablePreviewField label="Import / Export" field={report.additional?.importExportStatus} onChange={(v) => onUpdateField?.("additional", "importExportStatus", v)} />
-                <EditablePreviewField label="Public / Private" field={report.additional?.publicPrivate} onChange={(v) => onUpdateField?.("additional", "publicPrivate", v)} />
-                <EditablePreviewField label="Branches" type="number" field={report.additional?.numberOfBranches} onChange={(v) => onUpdateField?.("additional", "numberOfBranches", v)} />
-                <EditablePreviewField label="Legal Events" field={report.additional?.legalEvents} onChange={(v) => onUpdateField?.("additional", "legalEvents", v)} />
-                <EditablePreviewField label="Bankruptcy Status" field={report.additional?.bankruptcyStatus} onChange={(v) => onUpdateField?.("additional", "bankruptcyStatus", v)} />
-                <EditablePreviewField label="Business Activity" field={report.additional?.businessActivity} onChange={(v) => onUpdateField?.("additional", "businessActivity", v)} />
-
-                {Array.isArray(report.directors) && report.directors.length > 0 && (
-                  <div className="col-span-2 sm:col-span-3 rounded-lg p-2.5 bg-white border border-emerald-100">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-                      Directors / Key Principals
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {report.directors.map((d, idx) => (
-                        <span
-                          key={idx}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 text-gray-800 text-[11px] font-semibold"
-                        >
-                          {d.name}
-                          {d.role ? ` (${d.role})` : ""}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {/* All Extracted CRM & D&B Fields (Editable Inline) */}
+          <DnbExtractedFieldsGrid
+            report={report}
+            mode="edit"
+            showConfidence={true}
+            showEmptyInEdit={false}
+            onUpdateField={onUpdateField}
+            onAcceptSuggestion={onAcceptSuggestion}
+          />
 
           {/* Warnings & Footer Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">

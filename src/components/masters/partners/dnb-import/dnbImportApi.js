@@ -1,6 +1,148 @@
 import axiosClient from "@/lib/axios";
 import { normalizeCountryName } from "@/lib/countryUtils";
 
+export const RISK_FACTOR_STYLES = {
+  LOW: {
+    label: "🟢 Low Risk",
+    bg: "bg-[#DCFCE7]",
+    text: "text-[#15803D]",
+    border: "border-[#86EFAC]",
+    activeRing: "ring-2 ring-emerald-500",
+  },
+  MODERATE: {
+    label: "🟡 Moderate Risk",
+    bg: "bg-[#FEF3C7]",
+    text: "text-[#B45309]",
+    border: "border-[#FDE68A]",
+    activeRing: "ring-2 ring-amber-500",
+  },
+  HIGH: {
+    label: "🔴 High Risk",
+    bg: "bg-[#FEE2E2]",
+    text: "text-[#B91C1C]",
+    border: "border-[#FCA5A5]",
+    activeRing: "ring-2 ring-red-500",
+  },
+  UNKNOWN: {
+    label: "⚪ Not Assessed",
+    bg: "bg-gray-100",
+    text: "text-gray-600",
+    border: "border-gray-200",
+    activeRing: "ring-2 ring-gray-400",
+  },
+};
+
+export const FAILURE_SCORE_MAPPINGS = [
+  {
+    rangeStr: "90 – 100",
+    min: 90,
+    max: 100,
+    key: "VERY_LOW",
+    label: "🟢 Very Low",
+    riskLevel: "Very Low Risk",
+    riskFactor: "LOW",
+    meaning: "Strong buyer",
+    action: "Credit can be considered",
+    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
+    cardClass: "bg-emerald-50/90 border-emerald-300 text-emerald-950",
+  },
+  {
+    rangeStr: "75 – 89",
+    min: 75,
+    max: 89,
+    key: "LOW",
+    label: "🟢 Low",
+    riskLevel: "Low Risk",
+    riskFactor: "LOW",
+    meaning: "Good buyer",
+    action: "Normal due diligence",
+    badgeClass: "bg-green-100 text-green-800 border-green-300",
+    cardClass: "bg-green-50/90 border-green-300 text-green-950",
+  },
+  {
+    rangeStr: "60 – 74",
+    min: 60,
+    max: 74,
+    key: "MODERATE_LOW",
+    label: "🟡 Moderate-Low",
+    riskLevel: "Moderate-Low Risk",
+    riskFactor: "MODERATE",
+    meaning: "Acceptable buyer",
+    action: "Control credit exposure",
+    badgeClass: "bg-yellow-100 text-yellow-800 border-yellow-300",
+    cardClass: "bg-yellow-50/90 border-yellow-300 text-yellow-950",
+  },
+  {
+    rangeStr: "40 – 59",
+    min: 40,
+    max: 59,
+    key: "MODERATE",
+    label: "🟠 Moderate",
+    riskLevel: "Moderate Risk",
+    riskFactor: "MODERATE",
+    meaning: "Average risk",
+    action: "Prefer Advance / CAD or limited credit",
+    badgeClass: "bg-amber-100 text-amber-800 border-amber-300",
+    cardClass: "bg-amber-50/90 border-amber-300 text-amber-950",
+  },
+  {
+    rangeStr: "20 – 39",
+    min: 20,
+    max: 39,
+    key: "HIGH",
+    label: "🔴 High",
+    riskLevel: "High Risk",
+    riskFactor: "HIGH",
+    meaning: "High default risk",
+    action: "Avoid significant unsecured credit",
+    badgeClass: "bg-red-100 text-red-800 border-red-300",
+    cardClass: "bg-red-50/90 border-red-300 text-red-950",
+  },
+  {
+    rangeStr: "1 – 19",
+    min: 1,
+    max: 19,
+    key: "VERY_HIGH",
+    label: "🔴 Very High",
+    riskLevel: "Very High Risk",
+    riskFactor: "HIGH",
+    meaning: "Extremely high default risk",
+    action: "Do not give open credit",
+    badgeClass: "bg-rose-900 text-white border-rose-950",
+    cardClass: "bg-rose-100/90 border-rose-300 text-rose-950",
+  },
+  {
+    rangeStr: "0 / No Score",
+    min: 0,
+    max: 0,
+    key: "UNKNOWN",
+    label: "⚪ Unknown",
+    riskLevel: "Unknown Risk",
+    riskFactor: "MODERATE",
+    meaning: "Insufficient data",
+    action: "Manual assessment required",
+    badgeClass: "bg-gray-100 text-gray-700 border-gray-300",
+    cardClass: "bg-gray-50 border-gray-200 text-gray-800",
+  },
+];
+
+export const getFailureScoreMapping = (scoreVal) => {
+  if (scoreVal === null || scoreVal === undefined || scoreVal === "") return FAILURE_SCORE_MAPPINGS[6];
+  const num = parseInt(scoreVal, 10);
+  if (Number.isNaN(num)) {
+    const found = FAILURE_SCORE_MAPPINGS.find((m) => m.key === String(scoreVal).toUpperCase());
+    if (found) return found;
+    return FAILURE_SCORE_MAPPINGS[6];
+  }
+  if (num >= 90) return FAILURE_SCORE_MAPPINGS[0];
+  if (num >= 75) return FAILURE_SCORE_MAPPINGS[1];
+  if (num >= 60) return FAILURE_SCORE_MAPPINGS[2];
+  if (num >= 40) return FAILURE_SCORE_MAPPINGS[3];
+  if (num >= 20) return FAILURE_SCORE_MAPPINGS[4];
+  if (num >= 1) return FAILURE_SCORE_MAPPINGS[5];
+  return FAILURE_SCORE_MAPPINGS[6];
+};
+
 export const DNB_IMPORT_ALLOWED_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "pdf"];
 export const DNB_IMPORT_ALLOWED_MIME_TYPES = [
   "image/png",
@@ -86,6 +228,301 @@ export function formatExchangeRatePreview(rate, currency) {
     maximumFractionDigits: 4,
   }).format(Number(rate));
   return `1 ${currency} = ₹${formattedRate}`;
+}
+
+export async function compressDnbImageFile(file) {
+  if (!file || !file.type?.startsWith("image/")) return file;
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        let width = img.width;
+        let height = img.height;
+        const maxDim = 1920;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (blob && blob.size < file.size) {
+              const baseName = (file.name || "dnb-report").replace(/\.[^.]+$/, "");
+              const compressedFile = new File([blob], `${baseName}.jpg`, {
+                type: "image/jpeg",
+                lastModified: Date.now(),
+              });
+              resolve(compressedFile);
+            } else {
+              resolve(file);
+            }
+          },
+          "image/jpeg",
+          0.82
+        );
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(file);
+    };
+    img.src = objectUrl;
+  });
+}
+
+export async function buildDnbReportFormData(fields, file, options = {}) {
+  const formData = new FormData();
+  if (file) {
+    const fileToUpload = await compressDnbImageFile(file);
+    formData.append("file", fileToUpload);
+  }
+
+  const todayIso = new Date().toISOString().split("T")[0];
+  const reportDate =
+    fields?.reportDate && String(fields.reportDate).trim()
+      ? String(fields.reportDate).trim()
+      : todayIso;
+  formData.append("reportDate", reportDate);
+
+  const hasVal = (v) => v !== undefined && v !== null && String(v).trim() !== "";
+  const isUpdate = Boolean(options.isUpdate);
+
+  if (hasVal(fields?.riskFactor)) {
+    const normalizedRisk = String(fields.riskFactor).toUpperCase().trim();
+    if (["LOW", "MODERATE", "HIGH"].includes(normalizedRisk)) {
+      formData.append("riskFactor", normalizedRisk);
+    }
+  } else if (isUpdate) {
+    formData.append("riskFactor", "");
+  }
+
+  if (hasVal(fields?.creditLimit)) {
+    formData.append("creditLimit", String(fields.creditLimit).trim());
+  } else if (isUpdate) {
+    formData.append("creditLimit", "");
+  }
+
+  if (hasVal(fields?.annualTurnover)) {
+    formData.append("annualTurnover", String(fields.annualTurnover).trim());
+  } else if (isUpdate) {
+    formData.append("annualTurnover", "");
+  }
+
+  if (hasVal(fields?.failureScore)) {
+    formData.append("failureScore", String(fields.failureScore).trim());
+  } else if (isUpdate) {
+    formData.append("failureScore", "");
+  }
+
+  if (hasVal(fields?.paydex)) {
+    formData.append("paydex", String(fields.paydex).trim());
+  } else if (isUpdate) {
+    formData.append("paydex", "");
+  }
+
+  if (hasVal(fields?.dnbRating)) {
+    formData.append("dnbRating", String(fields.dnbRating).toUpperCase().trim());
+  } else if (isUpdate) {
+    formData.append("dnbRating", "");
+  }
+
+  const extractedData = options.extractedData ?? fields?.extractedData;
+  if (extractedData && typeof extractedData === "object") {
+    formData.append("extractedData", JSON.stringify(extractedData));
+  }
+
+  const source = options.source || fields?.source || "MANUAL";
+  formData.append("source", source);
+
+  return formData;
+}
+
+const makeManualField = (value = null) => ({
+  value,
+  confidence: value !== null && value !== "" ? 100 : 0,
+  source: "MANUAL",
+  rawText: null,
+  needsReview: false,
+});
+
+export function createEmptyExtractedReport() {
+  return {
+    companyInfo: {
+      companyName: makeManualField(),
+      tradeName: makeManualField(),
+      dunsNumber: makeManualField(),
+      registrationNumber: makeManualField(),
+      vatNumber: makeManualField(),
+      legalForm: makeManualField(),
+      ownership: makeManualField(),
+      companyStatus: makeManualField(),
+      headquarters: makeManualField(),
+      branchIndicator: makeManualField(),
+    },
+    address: {
+      fullAddress: makeManualField(),
+      street: makeManualField(),
+      area: makeManualField(),
+      city: makeManualField(),
+      stateProvince: makeManualField(),
+      country: makeManualField(),
+      postalCode: makeManualField(),
+    },
+    contact: {
+      phone: makeManualField(),
+      mobile: makeManualField(),
+      email: makeManualField(),
+      website: makeManualField(),
+      fax: makeManualField(),
+    },
+    business: {
+      lineOfBusiness: makeManualField(),
+      industry: makeManualField(),
+      businessDescription: makeManualField(),
+      sicCode: makeManualField(),
+      naicsCode: makeManualField(),
+    },
+    financial: {
+      annualSalesOriginal: makeManualField(),
+      originalCurrency: makeManualField(),
+      annualSalesInr: makeManualField(),
+      exchangeRate: null,
+      exchangeRateDate: null,
+      exchangeRateSource: null,
+      detectedValueDisplay: null,
+      latestFinancialDate: makeManualField(),
+    },
+    employees: {
+      employeeCount: makeManualField(),
+    },
+    companyAge: {
+      yearEstablished: makeManualField(),
+      incorporationDate: makeManualField(),
+    },
+    risk: {
+      dnbRating: makeManualField(),
+      failureScore: makeManualField(),
+      paydex: makeManualField(),
+      delinquencyScore: makeManualField(),
+      financialStressScore: makeManualField(),
+      creditLimitOriginal: makeManualField(),
+      creditLimitCurrency: makeManualField(),
+      creditLimitInr: makeManualField(),
+      riskClass: makeManualField(),
+      riskRecommendation: makeManualField(),
+    },
+    parent: {
+      parentCompany: makeManualField(),
+      globalParent: makeManualField(),
+      ultimateParent: makeManualField(),
+    },
+    directors: [],
+    additional: {
+      importExportStatus: makeManualField(),
+      ownershipType: makeManualField(),
+      publicPrivate: makeManualField(),
+      numberOfBranches: makeManualField(),
+      legalEvents: makeManualField(),
+      bankruptcyStatus: makeManualField(),
+      businessActivity: makeManualField(),
+    },
+  };
+}
+
+export function updateExtractedReportField(
+  report,
+  section,
+  key,
+  nextValue,
+  fieldType = "text"
+) {
+  const baseReport = report || createEmptyExtractedReport();
+  if (section === "directors" && Array.isArray(nextValue)) {
+    return {
+      ...baseReport,
+      directors: nextValue,
+    };
+  }
+
+  const existingSection = baseReport[section] || {};
+  const currentField = existingSection[key] || makeManualField();
+
+  const isNumeric = fieldType === "number" || typeof currentField.value === "number";
+  let finalVal;
+  if (isNumeric) {
+    if (nextValue === "" || nextValue === null || nextValue === undefined) {
+      finalVal = null;
+    } else {
+      const parsed = Number(nextValue);
+      finalVal = Number.isNaN(parsed) ? null : parsed;
+    }
+  } else {
+    finalVal = nextValue === "" || nextValue === undefined ? null : nextValue;
+  }
+
+  const nextSection = {
+    ...existingSection,
+    [key]: {
+      ...currentField,
+      value: finalVal,
+      confidence: finalVal !== null && finalVal !== "" ? 100 : 0,
+      needsReview: false,
+    },
+  };
+
+  if (section === "financial" && (key === "annualSalesOriginal" || key === "originalCurrency")) {
+    const amt = nextSection.annualSalesOriginal?.value;
+    const cur = String(nextSection.originalCurrency?.value || "").toUpperCase().trim();
+    const rate = cur === "INR" ? 1 : Number(existingSection.exchangeRate);
+    if (key === "originalCurrency" && cur) {
+      nextSection.originalCurrency = {
+        ...nextSection.originalCurrency,
+        value: cur,
+      };
+      if (cur === "INR") {
+        nextSection.exchangeRate = 1;
+      }
+    }
+    if (
+      amt !== null &&
+      amt !== undefined &&
+      Number.isFinite(Number(amt)) &&
+      Number.isFinite(rate) &&
+      rate > 0
+    ) {
+      nextSection.annualSalesInr = {
+        ...(existingSection.annualSalesInr || makeManualField()),
+        value: Math.round(Number(amt) * rate * 100) / 100,
+        confidence: 100,
+        needsReview: false,
+      };
+      nextSection.detectedValueDisplay = cur ? `${amt} ${cur}` : String(amt);
+    }
+  }
+
+  return {
+    ...baseReport,
+    [section]: nextSection,
+  };
 }
 
 export async function extractDnbAnnualSales(file) {
@@ -301,10 +738,7 @@ export function mapReportToCrmFields(report) {
   const yearEst = verifiedVal(report.companyAge?.yearEstablished);
   const incDate = verifiedVal(report.companyAge?.incorporationDate);
 
-  const salesReady =
-    isFieldAutoFillReady(report.financial?.annualSalesOriginal) &&
-    isFieldAutoFillReady(report.financial?.originalCurrency) &&
-    isFieldAutoFillReady(report.financial?.annualSalesInr);
+  const salesReady = isFieldAutoFillReady(report.financial?.annualSalesInr);
   const salesInr = salesReady ? report.financial.annualSalesInr.value : null;
 
   const creditInrReady = isFieldAutoFillReady(report.risk?.creditLimitInr);

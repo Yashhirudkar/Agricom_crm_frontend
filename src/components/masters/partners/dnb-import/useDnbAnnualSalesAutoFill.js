@@ -2,8 +2,10 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import {
+  collectSuggestedFields,
   extractDnbFullReport,
   mapReportToCrmFields,
+  updateExtractedReportField,
   validateDnbImportFile,
 } from "./dnbImportApi";
 
@@ -25,6 +27,7 @@ const INITIAL_STATE = {
   message: "",
   errorMessage: "",
   manuallyOverridden: false,
+  pendingApply: null,
 };
 
 export function useDnbAnnualSalesAutoFill({
@@ -36,6 +39,7 @@ export function useDnbAnnualSalesAutoFill({
   const isProcessingRef = useRef(false);
   const previewUrlRef = useRef(null);
   const lastAutoFilledTurnoverRef = useRef(null);
+  const lastAppliedSeqRef = useRef(0);
 
   const revokeCurrentPreview = useCallback(() => {
     if (previewUrlRef.current) {
@@ -68,9 +72,29 @@ export function useDnbAnnualSalesAutoFill({
     [onAutoFillDnbFields, onAutoFillPartnerFields]
   );
 
+  // Run external form sync after state commits (never inside setState updaters)
+  useEffect(() => {
+    const seq = state.pendingApply?.seq || 0;
+    if (seq > lastAppliedSeqRef.current && state.report) {
+      lastAppliedSeqRef.current = seq;
+      applyMappedReport(state.report, Boolean(state.pendingApply?.includePartner));
+    }
+  }, [state.pendingApply, state.report, applyMappedReport]);
+
+  const buildUpdatedReportState = (prev, updatedReport) => ({
+    ...prev,
+    report: updatedReport,
+    suggestedFields: collectSuggestedFields(updatedReport),
+    pendingApply: {
+      seq: (prev.pendingApply?.seq || 0) + 1,
+      includePartner: true,
+    },
+  });
+
   const resetImport = useCallback(() => {
     isProcessingRef.current = false;
     lastAutoFilledTurnoverRef.current = null;
+    lastAppliedSeqRef.current = 0;
     revokeCurrentPreview();
     setState(INITIAL_STATE);
   }, [revokeCurrentPreview]);
@@ -88,94 +112,41 @@ export function useDnbAnnualSalesAutoFill({
     });
   }, []);
 
-  const updateExtractedField = useCallback(
-    (section, key, nextValue) => {
-      setState((prev) => {
-        if (!prev.report || !prev.report[section]) return prev;
-        const currentField = prev.report[section][key];
-        if (!currentField || typeof currentField !== "object") return prev;
+  const updateExtractedField = useCallback((section, key, nextValue, fieldType = "text") => {
+    setState((prev) => {
+      if (!prev.report) return prev;
+      const updatedReport = updateExtractedReportField(
+        prev.report,
+        section,
+        key,
+        nextValue,
+        fieldType
+      );
+      return buildUpdatedReportState(prev, updatedReport);
+    });
+  }, []);
 
-        const parsedVal =
-          typeof currentField.value === "number" && nextValue !== "" && nextValue !== null
-            ? Number(nextValue)
-            : nextValue === ""
-              ? null
-              : nextValue;
+  const acceptSuggestedField = useCallback((section, key) => {
+    setState((prev) => {
+      if (!prev.report || !prev.report[section]) return prev;
+      const currentField = prev.report[section][key];
+      if (!currentField || typeof currentField !== "object") return prev;
 
-        const finalVal =
-          typeof currentField.value === "number" && Number.isNaN(parsedVal)
-            ? null
-            : parsedVal;
-
-        const updatedReport = {
-          ...prev.report,
-          [section]: {
-            ...prev.report[section],
-            [key]: {
-              ...currentField,
-              value: finalVal,
-              confidence: finalVal !== null && finalVal !== "" ? 100 : 0,
-              needsReview: false,
-            },
+      const updatedReport = {
+        ...prev.report,
+        [section]: {
+          ...prev.report[section],
+          [key]: {
+            ...currentField,
+            confidence: Math.max(85, Number(currentField.confidence || 0)),
+            needsReview: false,
           },
-        };
+        },
+      };
 
-        const { dnbFields, partnerFields, suggestedFields } =
-          mapReportToCrmFields(updatedReport);
-        if (typeof onAutoFillDnbFields === "function") {
-          onAutoFillDnbFields(dnbFields, updatedReport);
-        }
-        if (typeof onAutoFillPartnerFields === "function") {
-          onAutoFillPartnerFields(partnerFields, updatedReport);
-        }
-
-        return {
-          ...prev,
-          report: updatedReport,
-          suggestedFields: suggestedFields || [],
-        };
-      });
-    },
-    [onAutoFillDnbFields, onAutoFillPartnerFields]
-  );
-
-  const acceptSuggestedField = useCallback(
-    (section, key) => {
-      setState((prev) => {
-        if (!prev.report || !prev.report[section]) return prev;
-        const currentField = prev.report[section][key];
-        if (!currentField || typeof currentField !== "object") return prev;
-
-        const updatedReport = {
-          ...prev.report,
-          [section]: {
-            ...prev.report[section],
-            [key]: {
-              ...currentField,
-              confidence: Math.max(85, Number(currentField.confidence || 0)),
-              needsReview: false,
-            },
-          },
-        };
-
-        const { dnbFields, partnerFields, suggestedFields } =
-          mapReportToCrmFields(updatedReport);
-        if (typeof onAutoFillDnbFields === "function") {
-          onAutoFillDnbFields(dnbFields, updatedReport);
-        }
-        if (typeof onAutoFillPartnerFields === "function") {
-          onAutoFillPartnerFields(partnerFields, updatedReport);
-        }
-
-        return {
-          ...prev,
-          report: updatedReport,
-          suggestedFields: suggestedFields || [],
-        };
-      });
-    },
-    [onAutoFillDnbFields, onAutoFillPartnerFields]
-  );
+      return buildUpdatedReportState(prev, updatedReport);
+    });
+  }, []);
 
   const acceptAllSuggestions = useCallback(() => {
     setState((prev) => {
@@ -207,34 +178,19 @@ export function useDnbAnnualSalesAutoFill({
         };
       }
 
-      const { dnbFields, partnerFields, suggestedFields } =
-        mapReportToCrmFields(updatedReport);
-      if (typeof onAutoFillDnbFields === "function") {
-        onAutoFillDnbFields(dnbFields, updatedReport);
-      }
-      if (typeof onAutoFillPartnerFields === "function") {
-        onAutoFillPartnerFields(partnerFields, updatedReport);
-      }
-
-      return {
-        ...prev,
-        report: updatedReport,
-        suggestedFields: suggestedFields || [],
-      };
+      return buildUpdatedReportState(prev, updatedReport);
     });
-  }, [onAutoFillDnbFields, onAutoFillPartnerFields]);
+  }, []);
 
   const dismissDuplicateAsCreateNew = useCallback(() => {
-    setState((prev) => {
-      if (prev.report) {
-        applyMappedReport(prev.report, true);
-      }
-      return {
-        ...prev,
-        duplicateDismissed: true,
-      };
-    });
-  }, [applyMappedReport]);
+    setState((prev) => ({
+      ...prev,
+      duplicateDismissed: true,
+      pendingApply: prev.report
+        ? { seq: (prev.pendingApply?.seq || 0) + 1, includePartner: true }
+        : prev.pendingApply,
+    }));
+  }, []);
 
   const processFile = useCallback(
     async (file) => {
@@ -242,6 +198,7 @@ export function useDnbAnnualSalesAutoFill({
 
       const validationError = validateDnbImportFile(file);
       if (validationError) {
+        lastAppliedSeqRef.current = 0;
         setState({
           ...INITIAL_STATE,
           fileName: file?.name || "",
@@ -255,6 +212,7 @@ export function useDnbAnnualSalesAutoFill({
       }
 
       isProcessingRef.current = true;
+      lastAppliedSeqRef.current = 0;
       revokeCurrentPreview();
 
       const nextPreviewUrl = file.type?.startsWith("image/")

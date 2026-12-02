@@ -3,161 +3,52 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import {
-  Lock,
   Plus,
   Upload,
   FileText,
-  ExternalLink,
   Download,
   ShieldCheck,
-  AlertTriangle,
   Award,
   CheckCircle2,
   Calendar,
-  CreditCard,
-  Building2,
   Layers,
   Eye,
+  Edit2,
+  X,
 } from "lucide-react";
 import axiosClient from "@/lib/axios";
 import { toast } from "@/lib/toast";
 import DnbReportImportBox from "./dnb-import/DnbReportImportBox";
+import DnbExtractedFieldsGrid from "./dnb-import/DnbExtractedFieldsGrid";
+import DnbReportReadOnlyCard from "./dnb-import/DnbReportReadOnlyCard";
+import {
+  RISK_FACTOR_STYLES,
+  FAILURE_SCORE_MAPPINGS,
+  getFailureScoreMapping,
+  buildDnbReportFormData,
+  createEmptyExtractedReport,
+  updateExtractedReportField,
+} from "./dnb-import/dnbImportApi";
 import { useDnbAnnualSalesAutoFill } from "./dnb-import/useDnbAnnualSalesAutoFill";
 
-const RISK_FACTOR_STYLES = {
-  LOW: {
-    label: "🟢 Low Risk",
-    bg: "bg-[#DCFCE7]",
-    text: "text-[#15803D]",
-    border: "border-[#86EFAC]",
-    activeRing: "ring-2 ring-emerald-500",
-  },
-  MODERATE: {
-    label: "🟡 Moderate Risk",
-    bg: "bg-[#FEF3C7]",
-    text: "text-[#B45309]",
-    border: "border-[#FDE68A]",
-    activeRing: "ring-2 ring-amber-500",
-  },
-  HIGH: {
-    label: "🔴 High Risk",
-    bg: "bg-[#FEE2E2]",
-    text: "text-[#B91C1C]",
-    border: "border-[#FCA5A5]",
-    activeRing: "ring-2 ring-red-500",
-  },
-};
+export { FAILURE_SCORE_MAPPINGS, getFailureScoreMapping };
 
-export const FAILURE_SCORE_MAPPINGS = [
-  {
-    rangeStr: "90 – 100",
-    min: 90,
-    max: 100,
-    key: "VERY_LOW",
-    label: "🟢 Very Low",
-    riskLevel: "Very Low Risk",
-    riskFactor: "LOW",
-    meaning: "Strong buyer",
-    action: "Credit can be considered",
-    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
-    cardClass: "bg-emerald-50/90 border-emerald-300 text-emerald-950",
-  },
-  {
-    rangeStr: "75 – 89",
-    min: 75,
-    max: 89,
-    key: "LOW",
-    label: "🟢 Low",
-    riskLevel: "Low Risk",
-    riskFactor: "LOW",
-    meaning: "Good buyer",
-    action: "Normal due diligence",
-    badgeClass: "bg-green-100 text-green-800 border-green-300",
-    cardClass: "bg-green-50/90 border-green-300 text-green-950",
-  },
-  {
-    rangeStr: "60 – 74",
-    min: 60,
-    max: 74,
-    key: "MODERATE_LOW",
-    label: "🟡 Moderate-Low",
-    riskLevel: "Moderate-Low Risk",
-    riskFactor: "MODERATE",
-    meaning: "Acceptable buyer",
-    action: "Control credit exposure",
-    badgeClass: "bg-yellow-100 text-yellow-800 border-yellow-300",
-    cardClass: "bg-yellow-50/90 border-yellow-300 text-yellow-950",
-  },
-  {
-    rangeStr: "40 – 59",
-    min: 40,
-    max: 59,
-    key: "MODERATE",
-    label: "🟠 Moderate",
-    riskLevel: "Moderate Risk",
-    riskFactor: "MODERATE",
-    meaning: "Average risk",
-    action: "Prefer Advance / CAD or limited credit",
-    badgeClass: "bg-amber-100 text-amber-800 border-amber-300",
-    cardClass: "bg-amber-50/90 border-amber-300 text-amber-950",
-  },
-  {
-    rangeStr: "20 – 39",
-    min: 20,
-    max: 39,
-    key: "HIGH",
-    label: "🔴 High",
-    riskLevel: "High Risk",
-    riskFactor: "HIGH",
-    meaning: "High default risk",
-    action: "Avoid significant unsecured credit",
-    badgeClass: "bg-red-100 text-red-800 border-red-300",
-    cardClass: "bg-red-50/90 border-red-300 text-red-950",
-  },
-  {
-    rangeStr: "1 – 19",
-    min: 1,
-    max: 19,
-    key: "VERY_HIGH",
-    label: "🔴 Very High",
-    riskLevel: "Very High Risk",
-    riskFactor: "HIGH",
-    meaning: "Extremely high default risk",
-    action: "Do not give open credit",
-    badgeClass: "bg-rose-900 text-white border-rose-950",
-    cardClass: "bg-rose-100/90 border-rose-300 text-rose-950",
-  },
-  {
-    rangeStr: "0 / No Score",
-    min: 0,
-    max: 0,
-    key: "UNKNOWN",
-    label: "⚪ Unknown",
-    riskLevel: "Unknown Risk",
-    riskFactor: "MODERATE",
-    meaning: "Insufficient data",
-    action: "Manual assessment required",
-    badgeClass: "bg-gray-100 text-gray-700 border-gray-300",
-    cardClass: "bg-gray-50 border-gray-200 text-gray-800",
-  },
-];
-
-export const getFailureScoreMapping = (scoreVal) => {
-  if (scoreVal === null || scoreVal === undefined || scoreVal === "") return FAILURE_SCORE_MAPPINGS[6];
-  const num = parseInt(scoreVal, 10);
-  if (isNaN(num)) {
-    const found = FAILURE_SCORE_MAPPINGS.find((m) => m.key === String(scoreVal).toUpperCase());
-    if (found) return found;
-    return FAILURE_SCORE_MAPPINGS[6];
+function syncFormValuesIntoExtractedReport(baseReport, formValues) {
+  let next = baseReport ? JSON.parse(JSON.stringify(baseReport)) : createEmptyExtractedReport();
+  const pairs = [
+    ["financial", "latestFinancialDate", formValues.reportDate, "text"],
+    ["financial", "annualSalesInr", formValues.annualTurnover, "number"],
+    ["companyAge", "yearEstablished", formValues.yearOfEstablishment, "number"],
+    ["risk", "dnbRating", formValues.dnbRating ? String(formValues.dnbRating).toUpperCase().trim() : "", "text"],
+    ["risk", "creditLimitInr", formValues.creditLimit, "number"],
+    ["risk", "paydex", formValues.paydex, "number"],
+    ["risk", "failureScore", formValues.failureScore, "number"],
+  ];
+  for (const [section, key, val, type] of pairs) {
+    next = updateExtractedReportField(next, section, key, val ?? "", type);
   }
-  if (num >= 90) return FAILURE_SCORE_MAPPINGS[0];
-  if (num >= 75) return FAILURE_SCORE_MAPPINGS[1];
-  if (num >= 60) return FAILURE_SCORE_MAPPINGS[2];
-  if (num >= 40) return FAILURE_SCORE_MAPPINGS[3];
-  if (num >= 20) return FAILURE_SCORE_MAPPINGS[4];
-  if (num >= 1) return FAILURE_SCORE_MAPPINGS[5];
-  return FAILURE_SCORE_MAPPINGS[6];
-};
+  return next;
+}
 
 export default function PartnerDnbTab({
   partnerId,
@@ -166,13 +57,19 @@ export default function PartnerDnbTab({
   onDnbDraftChange,
   onApplyPartnerImport,
   onSwitchToExistingPartner,
+  onDnbSaved,
 }) {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedFile, setSelectedFile] = useState(dnbDraft?.selectedFile || null);
+  const [isFileFromImport, setIsFileFromImport] = useState(false);
   const [fileError, setFileError] = useState("");
   const [isCreatingNew, setIsCreatingNew] = useState(true);
+  const [editingReport, setEditingReport] = useState(null);
+  const [editingExtractedData, setEditingExtractedData] = useState(null);
+  const [editingExtractedDirty, setEditingExtractedDirty] = useState(false);
+  const [viewingReport, setViewingReport] = useState(null);
 
   const {
     register,
@@ -180,22 +77,27 @@ export default function PartnerDnbTab({
     reset,
     setValue,
     watch,
+    clearErrors,
     formState: { errors },
   } = useForm({
     defaultValues: {
       yearOfEstablishment: dnbDraft?.yearOfEstablishment || "",
       reportDate: dnbDraft?.reportDate || new Date().toISOString().split("T")[0],
-      riskFactor: dnbDraft?.riskFactor || "LOW",
-      creditLimit: dnbDraft?.creditLimit || "",
-      annualTurnover: dnbDraft?.annualTurnover || "",
-      failureScore: dnbDraft?.failureScore || "MODERATE",
-      paydex: dnbDraft?.paydex || "",
+      riskFactor: dnbDraft?.riskFactor || "",
+      creditLimit: dnbDraft?.creditLimit ?? "",
+      annualTurnover: dnbDraft?.annualTurnover ?? "",
+      failureScore: dnbDraft?.failureScore ?? "",
+      paydex: dnbDraft?.paydex ?? "",
       dnbRating: dnbDraft?.dnbRating || "",
     },
   });
 
   const watchAllFields = watch();
   const watchFailureScore = watch("failureScore");
+  const hasFailureScoreValue =
+    watchFailureScore !== "" &&
+    watchFailureScore !== null &&
+    watchFailureScore !== undefined;
   const mappedScore = getFailureScoreMapping(watchFailureScore);
 
   const handleAutoFillDnbFields = useCallback(
@@ -239,34 +141,75 @@ export default function PartnerDnbTab({
     onAutoFillPartnerFields: onApplyPartnerImport,
   });
 
+  const hasDnbFile = Boolean(selectedFile || importState.rawFile || editingReport);
+  const hasDnbFileRef = React.useRef(hasDnbFile);
+
   const hasActiveImportRef = React.useRef(false);
   useEffect(() => {
     hasActiveImportRef.current = Boolean(
-      importState.status === "success" && importState.report
+      importState.rawFile || (importState.status === "success" && importState.report)
     );
-  }, [importState.status, importState.report]);
+  }, [importState.rawFile, importState.status, importState.report]);
+
+  useEffect(() => {
+    hasDnbFileRef.current = hasDnbFile;
+    if (hasDnbFile) {
+      clearErrors([
+        "reportDate",
+        "dnbRating",
+        "annualTurnover",
+        "creditLimit",
+        "paydex",
+        "failureScore",
+      ]);
+      setFileError("");
+    }
+  }, [hasDnbFile, clearErrors]);
 
   useEffect(() => {
     syncManualEditCheck(watchAllFields.annualTurnover);
   }, [watchAllFields.annualTurnover, syncManualEditCheck]);
 
-  // Auto-sync derived overall riskFactor (LOW / MODERATE / HIGH) from Failure Score mapping
+  // Auto-sync derived overall riskFactor (LOW / MODERATE / HIGH) only when Failure Score is provided
   useEffect(() => {
-    if (mappedScore?.riskFactor) {
+    if (hasFailureScoreValue && mappedScore?.riskFactor) {
       setValue("riskFactor", mappedScore.riskFactor, { shouldValidate: true });
+    } else if (!hasFailureScoreValue) {
+      setValue("riskFactor", "");
     }
-  }, [watchFailureScore, mappedScore?.riskFactor, setValue]);
+  }, [hasFailureScoreValue, mappedScore?.riskFactor, setValue]);
 
-  // Sync draft up to parent whenever fields change in Create Mode (!partnerId)
+  // Sync draft up to parent (Create Mode always; Edit Mode when a new D&B file is staged)
   useEffect(() => {
-    if (!partnerId && onDnbDraftChange) {
+    if (!onDnbDraftChange) return;
+    if (!isEditMode || editingReport) {
+      onDnbDraftChange(null);
+      return;
+    }
+    const effectiveFile = selectedFile || importState.rawFile || null;
+    if (!partnerId) {
       onDnbDraftChange({
         ...watchAllFields,
-        selectedFile,
+        selectedFile: effectiveFile,
+        extractedData: importState.report || null,
+        source: importState.rawFile ? "IMPORT" : "MANUAL",
       });
+    } else if (isCreatingNew && effectiveFile) {
+      onDnbDraftChange({
+        ...watchAllFields,
+        selectedFile: effectiveFile,
+        extractedData: importState.report || null,
+        source: importState.rawFile ? "IMPORT" : "MANUAL",
+      });
+    } else {
+      onDnbDraftChange(null);
     }
   }, [
     partnerId,
+    isEditMode,
+    isCreatingNew,
+    editingReport,
+    onDnbDraftChange,
     watchAllFields.yearOfEstablishment,
     watchAllFields.reportDate,
     watchAllFields.riskFactor,
@@ -276,6 +219,8 @@ export default function PartnerDnbTab({
     watchAllFields.paydex,
     watchAllFields.dnbRating,
     selectedFile,
+    importState.rawFile,
+    importState.report,
   ]);
 
   const [partnerYearOfEst, setPartnerYearOfEst] = useState("");
@@ -333,49 +278,175 @@ export default function PartnerDnbTab({
     loadReports();
   }, [loadReports]);
 
-  // Handle File Selection
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    setFileError("");
-    if (!file) {
-      setSelectedFile(null);
-      return;
-    }
-
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
-    const ext = file.name.split(".").pop().toLowerCase();
-    const allowedExts = ["pdf", "jpg", "jpeg", "png"];
+  const validateReportFile = useCallback((file) => {
+    const allowedTypes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/jpg",
+      "image/png",
+      "image/webp",
+    ];
+    const ext = (file.name || "").split(".").pop().toLowerCase();
+    const allowedExts = ["pdf", "jpg", "jpeg", "png", "webp"];
 
     if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-      setFileError("Invalid file type. Only PDF, JPG, JPEG, and PNG files are allowed.");
-      setSelectedFile(null);
-      return;
+      return "Invalid file type. Only PDF, JPG, JPEG, PNG, and WEBP files are allowed.";
     }
-
     if (file.size > 10 * 1024 * 1024) {
-      setFileError("File size exceeds maximum allowed limit of 10MB.");
-      setSelectedFile(null);
-      return;
+      return "File size exceeds maximum allowed limit of 10MB.";
     }
+    return "";
+  }, []);
 
-    setSelectedFile(file);
-  };
+  // Handle File Selection (manual upload in #7)
+  const handleFileChange = useCallback(
+    (e, fromImport = false) => {
+      const file = e.target.files?.[0];
+      setFileError("");
+      if (!file) {
+        setSelectedFile(null);
+        setIsFileFromImport(false);
+        return;
+      }
+
+      const err = validateReportFile(file);
+      if (err) {
+        setFileError(err);
+        setSelectedFile(null);
+        setIsFileFromImport(false);
+        return;
+      }
+
+      hasDnbFileRef.current = true;
+      setSelectedFile(file);
+      setIsFileFromImport(fromImport);
+    },
+    [validateReportFile]
+  );
+
+  // Auto-attach D&B screenshot/PDF pasted or uploaded in AI Import box
+  const handleImportFileSelected = useCallback(
+    (file) => {
+      if (file && (!selectedFile || isFileFromImport) && !validateReportFile(file)) {
+        hasDnbFileRef.current = true;
+        setSelectedFile(file);
+        setIsFileFromImport(true);
+        setFileError("");
+        clearErrors([
+          "reportDate",
+          "dnbRating",
+          "annualTurnover",
+          "creditLimit",
+          "paydex",
+          "failureScore",
+        ]);
+      }
+      return processDnbImportFile(file);
+    },
+    [selectedFile, isFileFromImport, validateReportFile, clearErrors, processDnbImportFile]
+  );
+
+  const handleResetImport = useCallback(() => {
+    if (isFileFromImport) {
+      setSelectedFile(null);
+      setIsFileFromImport(false);
+      hasDnbFileRef.current = false;
+    }
+    resetDnbImport();
+  }, [isFileFromImport, resetDnbImport]);
 
   const handleCreateNewClick = () => {
+    setEditingReport(null);
+    setEditingExtractedData(null);
+    setEditingExtractedDirty(false);
     reset({
+      yearOfEstablishment: partnerYearOfEst || "",
       reportDate: new Date().toISOString().split("T")[0],
-      riskFactor: "LOW",
+      riskFactor: "",
       creditLimit: "",
       annualTurnover: partnerAnnualTurnover || "",
-      failureScore: "MODERATE",
+      failureScore: "",
       paydex: "",
       dnbRating: "",
     });
     setSelectedFile(null);
+    setIsFileFromImport(false);
     setFileError("");
     resetDnbImport();
     setIsCreatingNew(true);
   };
+
+  const handleEditReportClick = (report) => {
+    const estYear =
+      report.partner?.yearOfEstablishment || partnerYearOfEst || "";
+    const turnoverVal =
+      report.partner?.annualTurnover != null
+        ? String(report.partner.annualTurnover)
+        : partnerAnnualTurnover || "";
+
+    setEditingReport(report);
+    setEditingExtractedData(
+      report.extractedData
+        ? JSON.parse(JSON.stringify(report.extractedData))
+        : createEmptyExtractedReport()
+    );
+    setEditingExtractedDirty(false);
+    reset({
+      yearOfEstablishment: estYear ? String(estYear) : "",
+      establishmentDate: estYear ? `${estYear}-01-01` : "",
+      reportDate: report.reportDate || new Date().toISOString().split("T")[0],
+      riskFactor: report.riskFactor || "",
+      creditLimit: report.creditLimit !== null && report.creditLimit !== undefined ? String(report.creditLimit) : "",
+      annualTurnover: turnoverVal,
+      failureScore: report.failureScore !== null && report.failureScore !== undefined ? String(report.failureScore) : "",
+      paydex: report.paydex !== null && report.paydex !== undefined ? String(report.paydex) : "",
+      dnbRating: report.dnbRating || "",
+    });
+    setSelectedFile(null);
+    setIsFileFromImport(false);
+    setFileError("");
+    resetDnbImport();
+    setIsCreatingNew(true);
+  };
+
+  const handleCancelForm = () => {
+    setEditingReport(null);
+    setEditingExtractedData(null);
+    setEditingExtractedDirty(false);
+    setSelectedFile(null);
+    setIsFileFromImport(false);
+    setFileError("");
+    resetDnbImport();
+    setIsCreatingNew(false);
+  };
+
+  const handleUpdateEditingExtractedField = useCallback(
+    (section, key, nextValue, fieldType = "text") => {
+      setEditingExtractedDirty(true);
+      setEditingExtractedData((prev) =>
+        updateExtractedReportField(prev, section, key, nextValue, fieldType)
+      );
+
+      const syncOpts = { shouldValidate: true, shouldDirty: true };
+      if (section === "risk" && key === "dnbRating") {
+        setValue("dnbRating", String(nextValue || "").toUpperCase(), syncOpts);
+      } else if (section === "risk" && (key === "creditLimitInr" || key === "creditLimitOriginal")) {
+        setValue("creditLimit", nextValue ?? "", syncOpts);
+      } else if (section === "risk" && key === "paydex") {
+        setValue("paydex", nextValue ?? "", syncOpts);
+      } else if (section === "risk" && key === "failureScore") {
+        setValue("failureScore", nextValue ?? "", syncOpts);
+      } else if (section === "financial" && key === "annualSalesInr") {
+        setValue("annualTurnover", nextValue ?? "", syncOpts);
+      } else if (section === "financial" && key === "latestFinancialDate") {
+        setValue("reportDate", nextValue ?? "", syncOpts);
+      } else if (section === "companyAge" && key === "yearEstablished") {
+        setValue("yearOfEstablishment", nextValue ?? "", syncOpts);
+        setValue("establishmentDate", nextValue ? `${nextValue}-01-01` : "", syncOpts);
+      }
+    },
+    [setValue]
+  );
 
   const handleDownloadReport = async (report) => {
     try {
@@ -401,100 +472,74 @@ export default function PartnerDnbTab({
     }
   };
 
-  const handleViewReport = async (report) => {
-    try {
-      const response = await axiosClient.get(
-        `/masters/partners/dnb-reports/${report.id}/download`,
-        { responseType: "blob" }
-      );
-      const mimeType = response.headers["content-type"] || report.mimeType || "application/pdf";
-      const blobUrl = window.URL.createObjectURL(
-        new Blob([response.data], { type: mimeType })
-      );
-      window.open(blobUrl, "_blank");
-      setTimeout(() => window.URL.revokeObjectURL(blobUrl), 30000);
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to view report document.");
-    }
-  };
-
-  const compressImageFile = async (file) => {
-    if (!file || !file.type.startsWith("image/")) return file;
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        let width = img.width;
-        let height = img.height;
-        const maxDim = 1920;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, width, height);
-        canvas.toBlob(
-          (blob) => {
-            if (blob && blob.size < file.size) {
-              const compressedFile = new File([blob], file.name, {
-                type: "image/jpeg",
-                lastModified: Date.now(),
-              });
-              resolve(compressedFile);
-            } else {
-              resolve(file);
-            }
-          },
-          "image/jpeg",
-          0.82
-        );
-      };
-      img.onerror = () => resolve(file);
-      img.src = URL.createObjectURL(file);
-    });
+  const handleViewReport = (report) => {
+    setViewingReport(report);
   };
 
   const onFormSubmit = async (data) => {
-    if (!selectedFile) {
+    const isEditingExisting = Boolean(editingReport?.id);
+    const fileToUse = selectedFile || importState.rawFile || null;
+
+    if (!isEditingExisting && !fileToUse) {
       setFileError("Please upload a D&B Report file.");
       return;
     }
 
-    // Validate Report Date <= Today
-    const selectedDate = new Date(data.reportDate);
+    // Validate Report Date <= Today (fallback to today when saving a D&B SS without a date)
+    const effectiveReportDate =
+      data.reportDate && String(data.reportDate).trim()
+        ? String(data.reportDate).trim()
+        : new Date().toISOString().split("T")[0];
+    const selectedDate = new Date(effectiveReportDate);
     const today = new Date();
     today.setHours(23, 59, 59, 999);
-    if (selectedDate > today) {
+    if (Number.isNaN(selectedDate.getTime()) || selectedDate > today) {
       toast.error("Report Date cannot be a future date.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const fileToUpload = await compressImageFile(selectedFile);
-      const formData = new FormData();
-      formData.append("file", fileToUpload);
-      formData.append("reportDate", data.reportDate);
-      formData.append("riskFactor", data.riskFactor);
-      formData.append("creditLimit", data.creditLimit);
-      if (data.annualTurnover !== undefined && data.annualTurnover !== "") {
-        formData.append("annualTurnover", data.annualTurnover);
-      }
-      formData.append("failureScore", data.failureScore);
-      formData.append("paydex", data.paydex);
-      formData.append("dnbRating", data.dnbRating.toUpperCase().trim());
+      if (isEditingExisting) {
+        const shouldPersistExtracted = Boolean(
+          editingReport.extractedData || editingExtractedDirty
+        );
+        const nextExtractedData = shouldPersistExtracted
+          ? syncFormValuesIntoExtractedReport(editingExtractedData, {
+              ...data,
+              reportDate: effectiveReportDate,
+            })
+          : undefined;
 
-      await axiosClient.post(`/masters/partners/${partnerId}/dnb-reports`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+        const formData = await buildDnbReportFormData(
+          { ...data, reportDate: effectiveReportDate },
+          fileToUse,
+          {
+            isUpdate: true,
+            source: editingReport.source || "MANUAL",
+            extractedData: nextExtractedData,
+          }
+        );
+
+        await axiosClient.patch(
+          `/masters/partners/dnb-reports/${editingReport.id}`,
+          formData,
+          { headers: { "Content-Type": "multipart/form-data" } }
+        );
+      } else {
+        const formData = await buildDnbReportFormData(
+          { ...data, reportDate: effectiveReportDate },
+          fileToUse,
+          {
+            source: importState.rawFile ? "IMPORT" : "MANUAL",
+            extractedData: importState.report || null,
+          }
+        );
+
+        await axiosClient.post(`/masters/partners/${partnerId}/dnb-reports`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      }
 
       const partnerPatchPayload = {};
       if (data.yearOfEstablishment) {
@@ -511,11 +556,21 @@ export default function PartnerDnbTab({
         }
       }
 
-      toast.success("✔ D&B Report Saved Successfully");
+      toast.success(
+        isEditingExisting
+          ? "✔ D&B Report Updated Successfully"
+          : "✔ D&B Report Saved Successfully"
+      );
       setIsCreatingNew(false);
+      setEditingReport(null);
+      setEditingExtractedData(null);
+      setEditingExtractedDirty(false);
       setSelectedFile(null);
+      setIsFileFromImport(false);
       resetDnbImport();
+      onDnbDraftChange?.(null);
       await loadReports();
+      onDnbSaved?.();
     } catch (err) {
       console.error(err);
       toast.error(err.response?.data?.message || "Failed to save D&B report.");
@@ -537,7 +592,7 @@ export default function PartnerDnbTab({
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header bar when reports exist */}
-      {reports.length > 0 && !isCreatingNew && (
+      {reports.length > 0 && (!isEditMode || !isCreatingNew) && (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-gray-100 shadow-xs">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
@@ -557,28 +612,42 @@ export default function PartnerDnbTab({
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleCreateNewClick}
-            className="px-4 py-2 bg-[#007aff] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm shadow-blue-500/20"
-          >
-            <Plus className="h-4 w-4" /> Add New D&B Report
-          </button>
+          {isEditMode && (
+            <button
+              type="button"
+              onClick={handleCreateNewClick}
+              className="px-4 py-2 bg-[#007aff] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm shadow-blue-500/20"
+            >
+              <Plus className="h-4 w-4" /> Add New D&B Report
+            </button>
+          )}
         </div>
       )}
 
-      {/* D&B Assessment Form (Active when creating new report) */}
-      {isCreatingNew && (
+      {/* Partner View Mode: Inline Read-Only Latest Report Details (No image, non-editable) */}
+      {!isEditMode && reports.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
+          <DnbReportReadOnlyCard
+            report={reports[0]}
+            partnerYearOfEst={partnerYearOfEst}
+            partnerAnnualTurnover={partnerAnnualTurnover}
+          />
+        </div>
+      )}
+
+      {/* D&B Assessment Form (Edit Mode only — creating new or editing existing report) */}
+      {isEditMode && isCreatingNew && (
         <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-6 shadow-xs relative">
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-2">
-              <Award className="h-4 w-4 text-[#007aff]" /> Section: D&B Information
+              <Award className="h-4 w-4 text-[#007aff]" />{" "}
+              {editingReport ? "Edit D&B Assessment" : "Section: D&B Information"}
             </h3>
-            {reports.length > 0 && (
+            {(reports.length > 0 || editingReport) && (
               <button
                 type="button"
-                onClick={() => setIsCreatingNew(false)}
-                className="text-xs text-gray-400 hover:text-gray-600 font-semibold"
+                onClick={handleCancelForm}
+                className="text-xs text-gray-400 hover:text-gray-600 font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -586,42 +655,68 @@ export default function PartnerDnbTab({
           </div>
 
           <div className="space-y-6">
-            {/* Isolated AI/OCR D&B Report Import Enhancement */}
-            <DnbReportImportBox
-              importState={importState}
-              isProcessing={isOcrProcessing}
-              onFileSelected={processDnbImportFile}
-              onReset={resetDnbImport}
-              onUpdateField={updateExtractedField}
-              onAcceptSuggestion={acceptSuggestedField}
-              onAcceptAllSuggestions={acceptAllSuggestions}
-              onDuplicateUpdateExisting={(existingPartnerId, extractedReport) => {
-                if (typeof onSwitchToExistingPartner === "function" && extractedReport) {
-                  const mapped = getMappedFieldsForReport(extractedReport);
-                  onSwitchToExistingPartner(existingPartnerId, mapped.partnerFields);
-                }
-              }}
-              onDuplicateCreateNew={dismissDuplicateAsCreateNew}
-              canAttachAsReportFile={Boolean(
-                !selectedFile &&
-                  importState.rawFile &&
-                  ["pdf", "jpg", "jpeg", "png"].includes(
-                    (importState.rawFile.name || "").split(".").pop()?.toLowerCase() || ""
-                  )
-              )}
-              onAttachAsReportFile={(file) => {
-                if (file) {
-                  handleFileChange({ target: { files: [file] } });
-                  toast.success("Attached imported document to D&B Report Upload.");
-                }
-              }}
-            />
+            {/* Isolated AI/OCR D&B Report Import Enhancement (when adding new report) */}
+            {!editingReport && (
+              <DnbReportImportBox
+                importState={importState}
+                isProcessing={isOcrProcessing}
+                onFileSelected={handleImportFileSelected}
+                onReset={handleResetImport}
+                onUpdateField={updateExtractedField}
+                onAcceptSuggestion={acceptSuggestedField}
+                onAcceptAllSuggestions={acceptAllSuggestions}
+                onDuplicateUpdateExisting={(existingPartnerId, extractedReport) => {
+                  if (typeof onSwitchToExistingPartner === "function" && extractedReport) {
+                    const mapped = getMappedFieldsForReport(extractedReport);
+                    onSwitchToExistingPartner(existingPartnerId, mapped.partnerFields);
+                  }
+                }}
+                onDuplicateCreateNew={dismissDuplicateAsCreateNew}
+                canAttachAsReportFile={Boolean(
+                  !selectedFile &&
+                    importState.rawFile &&
+                    ["pdf", "jpg", "jpeg", "png", "webp"].includes(
+                      (importState.rawFile.name || "").split(".").pop()?.toLowerCase() || ""
+                    )
+                )}
+                onAttachAsReportFile={(file) => {
+                  if (file) {
+                    handleFileChange({ target: { files: [file] } }, true);
+                    toast.success("Attached imported document to D&B Report Upload.");
+                  }
+                }}
+              />
+            )}
+
+            {/* Editable Extracted D&B Details when editing a saved report */}
+            {editingReport && editingExtractedData && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+                      Extracted D&amp;B Details (Editable)
+                    </h4>
+                    <p className="text-[10px] text-emerald-700 font-medium">
+                      Edit any imported company, financial, address, or extended D&amp;B fields below.
+                    </p>
+                  </div>
+                </div>
+                <DnbExtractedFieldsGrid
+                  report={editingExtractedData}
+                  mode="edit"
+                  showConfidence={false}
+                  showEmptyInEdit={true}
+                  defaultExpanded={Boolean(editingReport.extractedData)}
+                  onUpdateField={handleUpdateEditingExtractedField}
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* 1. Year of Establishment */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  1. Year of Establishment <span className="text-red-500">*</span>
+                  1. Year of Establishment
                 </label>
                 <input
                   type="date"
@@ -634,8 +729,10 @@ export default function PartnerDnbTab({
                     const val = e.target.value;
                     setValue("establishmentDate", val);
                     if (val) {
-                       const year = new Date(val).getFullYear();
-                       if (!isNaN(year)) setValue("yearOfEstablishment", year);
+                      const year = new Date(val).getFullYear();
+                      if (!isNaN(year)) setValue("yearOfEstablishment", year);
+                    } else {
+                      setValue("yearOfEstablishment", "");
                     }
                   }}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 bg-gray-50/30 font-semibold"
@@ -650,15 +747,20 @@ export default function PartnerDnbTab({
                   </p>
                 ) : null}
               </div>
-              {/* 1. Report Date */}
+              {/* 2. Report Date */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  2. Report Date <span className="text-red-500">*</span>
+                  2. Report Date {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <input
                   type="date"
                   max={new Date().toISOString().split("T")[0]}
-                  {...register("reportDate", { required: "Report Date is required" })}
+                  {...register("reportDate", {
+                    validate: (val) =>
+                      hasDnbFileRef.current || (val !== undefined && val !== null && String(val).trim() !== "")
+                        ? true
+                        : "Report Date is required",
+                  })}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 bg-gray-50/30"
                 />
                 {errors.reportDate && (
@@ -671,10 +773,16 @@ export default function PartnerDnbTab({
               {/* 3. D&B Rating */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  3. D&B Rating <span className="text-red-500">*</span>
+                  3. D&B Rating {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <input
-                  {...register("dnbRating", { required: "D&B Rating is required", maxLength: 50 })}
+                  {...register("dnbRating", {
+                    maxLength: { value: 50, message: "Max 50 characters" },
+                    validate: (val) =>
+                      hasDnbFileRef.current || (val !== undefined && val !== null && String(val).trim() !== "")
+                        ? true
+                        : "D&B Rating is required",
+                  })}
                   placeholder="e.g. EE1"
                   className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 uppercase bg-gray-50/30 font-semibold"
                 />
@@ -688,7 +796,7 @@ export default function PartnerDnbTab({
               {/* Annual Sales (Turnover) */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  Annual Sales (Turnover) (₹ INR) <span className="text-red-500">*</span>
+                  Annual Sales (Turnover) (₹ INR) {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs font-bold text-gray-400">
@@ -700,9 +808,15 @@ export default function PartnerDnbTab({
                     min="0"
                     max="9999999999999999.99"
                     {...register("annualTurnover", {
-                      required: "Annual Sales (Turnover) is required",
-                      min: { value: 0, message: "Turnover cannot be negative" },
-                      max: { value: 9999999999999999.99, message: "Turnover exceeds maximum limit" },
+                      validate: (val) => {
+                        if (val === "" || val === null || val === undefined) {
+                          return hasDnbFileRef.current ? true : "Annual Sales (Turnover) is required";
+                        }
+                        const num = Number(val);
+                        if (Number.isNaN(num) || num < 0) return "Turnover cannot be negative";
+                        if (num > 9999999999999999.99) return "Turnover exceeds maximum limit";
+                        return true;
+                      },
                     })}
                     placeholder="5303520"
                     className="w-full border border-gray-200 rounded-lg pl-7 pr-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 font-semibold bg-gray-50/30"
@@ -722,7 +836,7 @@ export default function PartnerDnbTab({
               {/* 4. Credit Limit */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  4. Credit Limit <span className="text-red-500">*</span>
+                  4. Credit Limit {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs font-bold text-gray-400">
@@ -733,8 +847,14 @@ export default function PartnerDnbTab({
                     step="0.01"
                     min="0"
                     {...register("creditLimit", {
-                      required: "Credit Limit is required",
-                      min: { value: 0, message: "Credit limit must be positive" },
+                      validate: (val) => {
+                        if (val === "" || val === null || val === undefined) {
+                          return hasDnbFileRef.current ? true : "Credit Limit is required";
+                        }
+                        const num = Number(val);
+                        if (Number.isNaN(num) || num < 0) return "Credit limit must be positive";
+                        return true;
+                      },
                     })}
                     placeholder="5303520"
                     className="w-full border border-gray-200 rounded-lg pl-7 pr-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 font-semibold bg-gray-50/30"
@@ -750,16 +870,25 @@ export default function PartnerDnbTab({
               {/* 5. PAYDEX Score */}
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-                  5. PAYDEX Score (0 - 100) <span className="text-red-500">*</span>
+                  5. PAYDEX Score (0 - 100) {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <input
                   type="number"
                   min="0"
                   max="100"
                   {...register("paydex", {
-                    required: "PAYDEX is required",
-                    min: { value: 0, message: "PAYDEX must be >= 0" },
-                    max: { value: 100, message: "PAYDEX must be <= 100" },
+                    validate: (val) => {
+                      if (val === "" || val === null || val === undefined) {
+                        return hasDnbFileRef.current ? true : "PAYDEX is required";
+                      }
+                      const num = Number(val);
+                      if (Number.isNaN(num) || !Number.isInteger(num)) {
+                        return "PAYDEX must be a whole number";
+                      }
+                      if (num < 0) return "PAYDEX must be >= 0";
+                      if (num > 100) return "PAYDEX must be <= 100";
+                      return true;
+                    },
                   })}
                   placeholder="e.g. 80"
                   className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-700 font-semibold bg-gray-50/30"
@@ -773,16 +902,23 @@ export default function PartnerDnbTab({
               <div>
                 <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
                   6. Failure Score & Risk Factor (0 - 100)
-                  <span className="text-red-500">*</span>
+                  {!hasDnbFile && <span className="text-red-500">*</span>}
                 </label>
                 <input
                   type="number"
                   min="0"
                   max="100"
                   {...register("failureScore", {
-                    required: "Failure Score is required",
-                    min: { value: 0, message: "Score must be >= 0" },
-                    max: { value: 100, message: "Score must be <= 100" },
+                    validate: (val) => {
+                      if (val === "" || val === null || val === undefined) {
+                        return hasDnbFileRef.current ? true : "Failure Score is required";
+                      }
+                      const num = Number(val);
+                      if (Number.isNaN(num)) return "Invalid Failure Score";
+                      if (num < 0) return "Score must be >= 0";
+                      if (num > 100) return "Score must be <= 100";
+                      return true;
+                    },
                   })}
                   placeholder="e.g. 82"
                   className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-xs focus:outline-none focus:ring-0 text-gray-800 font-extrabold bg-white"
@@ -801,12 +937,18 @@ export default function PartnerDnbTab({
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {FAILURE_SCORE_MAPPINGS.map((m) => {
-                  const isSelected = mappedScore.key === m.key;
+                  const isSelected = hasFailureScoreValue && mappedScore.key === m.key;
                   return (
                     <button
                       key={m.key}
                       type="button"
-                      onClick={() => setValue("failureScore", m.min > 0 ? Math.round((m.min + m.max) / 2) : 0)}
+                      onClick={() =>
+                        setValue(
+                          "failureScore",
+                          m.min > 0 ? Math.round((m.min + m.max) / 2) : 0,
+                          { shouldValidate: true, shouldDirty: true }
+                        )
+                      }
                       className={`px-2.5 py-2 gap-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? m.badgeClass + " ring-2 ring-blue-500 font-extrabold" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-100"
                         }`}
                     >
@@ -816,40 +958,54 @@ export default function PartnerDnbTab({
                 })}
               </div>
             </div>
-            {(() => {
-              const riskStyle = RISK_FACTOR_STYLES[mappedScore.riskFactor] || RISK_FACTOR_STYLES.MODERATE;
-              return (
-                <div className="space-y-4">
-                  {/* Real-Time Auto-Mapped Business Meaning Card */}
-                  <div className={`p-4 rounded-2xl border text-xs shadow-xs transition-all ${mappedScore.cardClass}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold border-b border-black/10 pb-2 mb-2">
-                      <span className="flex items-center gap-1.5">
-                        <span className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${mappedScore.badgeClass}`}>
-                          {mappedScore.label} ({mappedScore.rangeStr})
-                        </span>
-                        <span className="font-extrabold">Risk Level: {mappedScore.riskLevel}</span>
+            {hasFailureScoreValue && (
+              <div className="space-y-4">
+                {/* Real-Time Auto-Mapped Business Meaning Card */}
+                <div className={`p-4 rounded-2xl border text-xs shadow-xs transition-all ${mappedScore.cardClass}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold border-b border-black/10 pb-2 mb-2">
+                    <span className="flex items-center gap-1.5">
+                      <span className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${mappedScore.badgeClass}`}>
+                        {mappedScore.label} ({mappedScore.rangeStr})
                       </span>
-                      <span className="font-bold uppercase tracking-wider">{mappedScore.meaning}</span>
-                    </div>
-                    <div className="text-xs font-medium">
-                      💡 <span className="font-bold">Recommended Action:</span> {mappedScore.action}
-                    </div>
+                      <span className="font-extrabold">Risk Level: {mappedScore.riskLevel}</span>
+                    </span>
+                    <span className="font-bold uppercase tracking-wider">{mappedScore.meaning}</span>
+                  </div>
+                  <div className="text-xs font-medium">
+                    💡 <span className="font-bold">Recommended Action:</span> {mappedScore.action}
                   </div>
                 </div>
-              );
-            })()}
+              </div>
+            )}
 
             {/* 7. Upload D&B Report File */}
             <div className="space-y-2">
-              <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                7. Upload D&B Report <span className="text-red-500">*</span> (PDF, JPG, JPEG, PNG - Max 10MB)
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                  7. {editingReport ? "Replace D&B Report File (Optional)" : "Upload D&B Report"}{" "}
+                  {!editingReport && <span className="text-red-500">*</span>} (PDF, JPG, JPEG, PNG, WEBP - Max 10MB)
+                </label>
+                {selectedFile && isFileFromImport && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    ✓ Auto-attached from D&amp;B Import
+                  </span>
+                )}
+              </div>
+
+              {editingReport && !selectedFile && editingReport.originalFileName && (
+                <div className="flex items-center gap-2 text-xs font-medium text-gray-600 bg-blue-50/50 px-3 py-2 rounded-xl border border-blue-100">
+                  <FileText className="h-4 w-4 text-[#007aff] shrink-0" />
+                  <span className="truncate">
+                    Current file: <strong className="text-gray-800">{editingReport.originalFileName}</strong> (leave empty to keep existing)
+                  </span>
+                </div>
+              )}
 
               <div className="border-2 border-dashed border-gray-200 rounded-2xl p-5 text-center bg-gray-50/50 hover:border-blue-400 transition-colors relative">
                 <input
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={handleFileChange}
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                  onChange={(e) => handleFileChange(e, false)}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
                 <div className="flex flex-col items-center justify-center space-y-2">
@@ -857,16 +1013,31 @@ export default function PartnerDnbTab({
                     <Upload className="h-5 w-5" />
                   </div>
                   {selectedFile ? (
-                    <div className="space-y-0.5">
+                    <div className="space-y-1">
                       <p className="text-xs font-bold text-gray-800">{selectedFile.name}</p>
                       <p className="text-[10px] text-gray-400">
                         {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
                       </p>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSelectedFile(null);
+                          setIsFileFromImport(false);
+                          setFileError("");
+                        }}
+                        className="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-red-50 text-gray-500 hover:text-red-600 border border-gray-200 text-[10px] font-bold transition-colors cursor-pointer"
+                      >
+                        <X className="h-3 w-3" /> Remove File
+                      </button>
                     </div>
                   ) : (
                     <div>
                       <p className="text-xs font-bold text-gray-700">
-                        Click or drag report file to upload
+                        {editingReport
+                          ? "Click or drag a new file to replace (optional)"
+                          : "Click or drag report file to upload"}
                       </p>
                       <p className="text-[10px] text-gray-400 mt-0.5">Single file only</p>
                     </div>
@@ -877,24 +1048,40 @@ export default function PartnerDnbTab({
             </div>
 
             {/* Submit Button / Create Mode Note */}
-            <div className="flex justify-end pt-3 border-t border-gray-100">
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
               {!partnerId ? (
                 <div className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-3.5 py-2 rounded-xl border border-blue-100 flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[#007aff]" />
                   This D&B report will be automatically saved when you click &quot;Create Partner&quot;.
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleSubmit(onFormSubmit)}
-                  disabled={isSubmitting}
-                  className="px-6 py-2.5 bg-[#007aff] hover:bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-md shadow-blue-500/20"
-                >
-                  {isSubmitting && (
-                    <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <>
+                  {editingReport && (
+                    <button
+                      type="button"
+                      onClick={handleCancelForm}
+                      disabled={isSubmitting}
+                      className="px-4 py-2.5 border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
                   )}
-                  Save D&B Report
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmit(onFormSubmit)}
+                    disabled={isSubmitting || isOcrProcessing}
+                    className="px-6 py-2.5 bg-[#007aff] hover:bg-blue-600 disabled:opacity-60 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-md shadow-blue-500/20"
+                  >
+                    {(isSubmitting || isOcrProcessing) && (
+                      <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    )}
+                    {isOcrProcessing
+                      ? "Scanning Screenshot..."
+                      : editingReport
+                        ? "Update D&B Report"
+                        : "Save D&B Report"}
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -920,7 +1107,7 @@ export default function PartnerDnbTab({
         ) : (
           <div className="space-y-4">
             {reports.map((report) => {
-              const riskStyle = RISK_FACTOR_STYLES[report.riskFactor] || RISK_FACTOR_STYLES.LOW;
+              const riskStyle = RISK_FACTOR_STYLES[report.riskFactor] || RISK_FACTOR_STYLES.UNKNOWN;
               const formattedDate = new Date(report.reportDate).toLocaleDateString("en-GB", {
                 day: "2-digit",
                 month: "short",
@@ -954,7 +1141,7 @@ export default function PartnerDnbTab({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleViewReport(report)}
@@ -962,6 +1149,15 @@ export default function PartnerDnbTab({
                       >
                         <Eye className="h-3.5 w-3.5" /> View Report
                       </button>
+                      {isEditMode && (
+                        <button
+                          type="button"
+                          onClick={() => handleEditReportClick(report)}
+                          className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" /> Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDownloadReport(report)}
@@ -1015,7 +1211,9 @@ export default function PartnerDnbTab({
                         Credit Limit
                       </span>
                       <span className="text-xs font-extrabold text-gray-900 mt-0.5 block">
-                        {formatCurrency(report.creditLimit)}
+                        {report.creditLimit !== null && report.creditLimit !== undefined
+                          ? formatCurrency(report.creditLimit)
+                          : "—"}
                       </span>
                     </div>
 
@@ -1023,19 +1221,27 @@ export default function PartnerDnbTab({
                       <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
                         Failure Score
                       </span>
-                      {(() => {
-                        const fsMap = getFailureScoreMapping(report.failureScore);
-                        return (
-                          <div className="mt-0.5 space-y-0.5">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold border ${fsMap.badgeClass}`}>
-                              {fsMap.label} ({report.failureScore})
-                            </span>
-                            <span className="text-[10px] text-gray-500 block truncate" title={`${fsMap.meaning} — Action: ${fsMap.action}`}>
-                              {fsMap.meaning}
-                            </span>
-                          </div>
-                        );
-                      })()}
+                      {report.failureScore !== null &&
+                      report.failureScore !== undefined &&
+                      report.failureScore !== "" ? (
+                        (() => {
+                          const fsMap = getFailureScoreMapping(report.failureScore);
+                          return (
+                            <div className="mt-0.5 space-y-0.5">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold border ${fsMap.badgeClass}`}>
+                                {fsMap.label} ({report.failureScore})
+                              </span>
+                              <span className="text-[10px] text-gray-500 block truncate" title={`${fsMap.meaning} — Action: ${fsMap.action}`}>
+                                {fsMap.meaning}
+                              </span>
+                            </div>
+                          );
+                        })()
+                      ) : (
+                        <span className="text-xs font-semibold text-gray-400 mt-0.5 block">
+                          —
+                        </span>
+                      )}
                     </div>
 
                     <div>
@@ -1043,7 +1249,9 @@ export default function PartnerDnbTab({
                         PAYDEX Score
                       </span>
                       <span className="text-xs font-extrabold text-gray-900 mt-0.5 block">
-                        {report.paydex} / 100
+                        {report.paydex !== null && report.paydex !== undefined
+                          ? `${report.paydex} / 100`
+                          : "—"}
                       </span>
                     </div>
 
@@ -1052,7 +1260,7 @@ export default function PartnerDnbTab({
                         D&B Rating
                       </span>
                       <span className="text-xs font-extrabold text-[#007aff] mt-0.5 block uppercase">
-                        {report.dnbRating}
+                        {report.dnbRating || "—"}
                       </span>
                     </div>
                   </div>
@@ -1062,6 +1270,61 @@ export default function PartnerDnbTab({
           </div>
         )}
       </div>
+
+      {/* Read-Only D&B Report Details Modal (No image preview, non-editable) */}
+      {viewingReport && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setViewingReport(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <Eye className="h-4 w-4 text-[#007aff]" />
+                <h4 className="text-xs font-extrabold text-gray-800 uppercase tracking-wider">
+                  D&amp;B Report Details (Read-Only)
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingReport(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                aria-label="Close report view"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1">
+              <DnbReportReadOnlyCard
+                report={viewingReport}
+                partnerYearOfEst={partnerYearOfEst}
+                partnerAnnualTurnover={partnerAnnualTurnover}
+              />
+            </div>
+
+            <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 bg-slate-50/50">
+              <button
+                type="button"
+                onClick={() => handleDownloadReport(viewingReport)}
+                className="px-3.5 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" /> Download Original File
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingReport(null)}
+                className="px-4 py-2 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
