@@ -352,13 +352,13 @@ function DomesticBankDetailDrawerInner({
               </p>
             </div>
 
-            {/* ── Linked Nostro Accounts Section ── */}
+            {/* ── Nostro Accounts Section ── */}
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                     <Globe2 className="h-4 w-4 text-emerald-600" />
-                    Linked Nostro Accounts
+                    Nostro Accounts
                   </h3>
                   <p className="max-w-xl text-[11px] leading-snug text-slate-500">
                     Foreign currency correspondent accounts linked directly to
@@ -383,7 +383,7 @@ function DomesticBankDetailDrawerInner({
                 <div className="text-center py-8 px-4 rounded-2xl border-2 border-dashed border-slate-200 bg-white">
                   <Globe2 className="h-8 w-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-xs font-bold text-slate-700">
-                    No Linked Nostro Accounts
+                    No Nostro Accounts
                   </p>
                   <p className="text-[11px] text-slate-500 max-w-sm mx-auto mt-0.5">
                     Link foreign currency accounts (USD, EUR, GBP, AED, etc.) to
@@ -582,7 +582,7 @@ function DomesticBankDetailDrawerInner({
         serverError={currencyDrawerError}
       />
 
-      {/* Currency Account Detail Drawer (includes read-only View Linked Nostro) */}
+      {/* Currency Account Detail Drawer (includes read-only Nostro view) */}
       <CurrencyAccountDetailDrawer
         isOpen={isCurrencyDetailOpen}
         onClose={() => {

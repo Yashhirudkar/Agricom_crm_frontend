@@ -505,7 +505,7 @@ export default function BankManagementPage() {
                   <th className="px-4 py-3">Currency</th>
                   <th className="px-4 py-3">Account Number</th>
                   <th className="px-4 py-3">SWIFT Code</th>
-                  <th className="px-4 py-3">Linked Nostro Accounts</th>
+                  <th className="px-4 py-3">Nostro Accounts</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -569,11 +569,11 @@ export default function BankManagementPage() {
                           {db.swiftCode}
                         </td>
 
-                        {/* Linked Nostro Accounts */}
+                        {/* Nostro Accounts */}
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {linked.length === 0 ? (
-                              <span className="text-[11px] text-gray-400 italic">None linked</span>
+                              <span className="text-[11px] text-gray-400 italic">None</span>
                             ) : (
                               linked.map((n) => (
                                 <span
@@ -611,7 +611,7 @@ export default function BankManagementPage() {
                           <button
                             onClick={() => handleViewDomesticDetails(db)}
                             className="p-1.5 rounded-lg text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer"
-                            title="View Linked Nostro Accounts & Bank Details"
+                            title="View Nostro Accounts & Bank Details"
                           >
                             <Eye className="h-4 w-4" />
                           </button>
@@ -658,9 +658,9 @@ export default function BankManagementPage() {
                 <tr>
                   <th className="px-4 py-3">Currency</th>
                   <th className="px-4 py-3">Nostro Bank Name</th>
-                  <th className="px-4 py-3">Account Name & Number</th>
-                  <th className="px-4 py-3">SWIFT Code</th>
                   <th className="px-4 py-3">Parent Domestic Bank</th>
+                  <th className="px-4 py-3">Account Number</th>
+                  <th className="px-4 py-3">SWIFT Code</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
@@ -694,21 +694,6 @@ export default function BankManagementPage() {
                         </span>
                       </td>
 
-                      {/* Account Name & Number */}
-                      <td className="px-4 py-3">
-                        <span className="font-mono font-bold text-gray-800 block">
-                          {n.accountNumber}
-                        </span>
-                        <span className="text-[10px] text-gray-500 block">
-                          {n.accountName?.toUpperCase()}
-                        </span>
-                      </td>
-
-                      {/* SWIFT Code */}
-                      <td className="px-4 py-3 font-mono font-bold text-blue-700">
-                        {n.swiftCode}
-                      </td>
-
                       {/* Parent Domestic Bank */}
                       <td className="px-4 py-3">
                         <span className="font-bold text-gray-900 block">
@@ -717,6 +702,18 @@ export default function BankManagementPage() {
                         <span className="text-[10px] text-gray-500 font-mono block">
                           A/C: {n.domesticBank?.accountNumber} ({n.domesticBank?.currency || "INR"})
                         </span>
+                      </td>
+
+                      {/* Account Number */}
+                      <td className="px-4 py-3">
+                        <span className="font-mono font-bold text-gray-800 block">
+                          {n.accountNumber}
+                        </span>
+                      </td>
+
+                      {/* SWIFT Code */}
+                      <td className="px-4 py-3 font-mono font-bold text-blue-700">
+                        {n.swiftCode}
                       </td>
 
                       {/* Status */}
@@ -794,7 +791,7 @@ export default function BankManagementPage() {
         isSaving={isSaving}
       />
 
-      {/* Domestic Bank Detail Drawer with Linked Nostro Accounts & Currency Accounts */}
+      {/* Domestic Bank Detail Drawer with Nostro Accounts & Currency Accounts */}
       <DomesticBankDetailDrawer
         isOpen={isDetailModalOpen}
         onClose={() => {

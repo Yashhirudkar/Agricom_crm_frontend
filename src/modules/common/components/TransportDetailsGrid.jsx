@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import CreatableSelect from "react-select/creatable";
 import { toast } from "sonner";
 import { isFreightRequiredForIncoterm } from "@/modules/shipments/utils/incotermFreight";
 import { getShipmentTypeShortForm } from "@/modules/sales-contracts/utils/formatUtils";
@@ -106,7 +107,83 @@ export default function TransportDetailsGrid({
     onChange?.(updated);
   };
 
+  const handleCreateDestinationLocation = async (index, field, inputValue) => {
+    const route = routes[index];
+    const countryName =
+      route?.destinationCountry ||
+      parseRouteLocation(route?.destination || "").country;
+    const cityName = field === "destinationCity"
+      ? inputValue.trim()
+      : route?.destinationCity || parseRouteLocation(route?.destination || "").city;
+    const placeName = field === "destinationPlace" ? inputValue.trim() : undefined;
+    if (!countryName || !cityName?.trim() || (field === "destinationPlace" && !placeName)) return;
+
+    try {
+      const response = await portsApi.createDestinationLocation({
+        countryName,
+        cityName: cityName.trim(),
+        ...(placeName !== undefined ? { placeName: placeName.trim() } : {}),
+      });
+      const savedLocation = response?.data;
+      if (!savedLocation)
+        throw new Error("The saved destination location was not returned.");
+
+      setLocationRecords((current) => [
+        ...current,
+        {
+          id: `custom-${savedLocation.id}`,
+          countryId: savedLocation.countryId,
+          countryName,
+          cityName: savedLocation.cityName,
+          portName: savedLocation.placeName,
+          portType: "CUSTOM",
+        },
+      ]);
+      handleFieldChange(
+        index,
+        field,
+        (field === "destinationCity"
+          ? savedLocation.cityName
+          : savedLocation.placeName
+        ).toUpperCase(),
+      );
+      toast.success(
+        `${field === "destinationCity" ? "City" : "Place"} saved for ${countryName}.`,
+      );
+    } catch (err) {
+      console.error("Failed to save destination location", err);
+      toast.error(
+        err?.response?.data?.message ||
+          err.message ||
+          "Failed to save destination location.",
+      );
+    }
+  };
+
   const normalizedRoutes = routes && routes.length > 0 ? routes : [];
+  const destinationSelectStyles = {
+    control: (base, state) => ({
+      ...base,
+      minHeight: "32px",
+      height: "32px",
+      borderColor: state.isFocused ? "#007aff" : "#e2e8f0",
+      borderRadius: "0.5rem",
+      boxShadow: "none",
+      fontSize: "12px",
+      "&:hover": { borderColor: state.isFocused ? "#007aff" : "#cbd5e1" },
+    }),
+    valueContainer: (base) => ({ ...base, padding: "0 8px" }),
+    input: (base) => ({ ...base, margin: 0, padding: 0 }),
+    indicatorsContainer: (base) => ({ ...base, height: "30px" }),
+    option: (base, state) => ({
+      ...base,
+      backgroundColor: state.isSelected ? "#007aff" : state.isFocused ? "#f8fafc" : "white",
+      color: state.isSelected ? "white" : "#334155",
+      fontSize: "12px",
+      cursor: "pointer",
+    }),
+    menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+  };
 
   return (
     <div className="w-full flex flex-col gap-2.5">
@@ -253,32 +330,34 @@ export default function TransportDetailsGrid({
                               </option>
                             ))}
                           </select>
-                          <select
-                            value={destinationCity}
-                            disabled={locationsLoading || !destinationCountry}
-                            onChange={(e) =>
-                              handleFieldChange(idx, "destinationCity", e.target.value.toUpperCase())
-                            }
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium disabled:bg-slate-50"
-                          >
-                            <option value="">City</option>
-                            {getPortCityOptions(locationRecords, destinationCountry).map((city) => (
-                              <option key={city.value} value={city.value}>{city.label}</option>
-                            ))}
-                          </select>
-                          <select
-                            value={destinationPlace}
-                            disabled={locationsLoading || !destinationCity}
-                            onChange={(e) =>
-                              handleFieldChange(idx, "destinationPlace", e.target.value.toUpperCase())
-                            }
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium disabled:bg-slate-50"
-                          >
-                            <option value="">Place</option>
-                            {getPortOptions(locationRecords, destinationCountry, destinationCity).map((place) => (
-                              <option key={place.value} value={place.value}>{place.label}</option>
-                            ))}
-                          </select>
+                          <CreatableSelect
+                            value={destinationCity ? { value: destinationCity, label: destinationCity } : null}
+                            options={getPortCityOptions(locationRecords, destinationCountry)}
+                            onChange={(option) => handleFieldChange(idx, "destinationCity", option?.value?.toUpperCase() || "")}
+                            onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationCity", value)}
+                            isDisabled={locationsLoading || !destinationCountry}
+                            isClearable
+                            formatCreateLabel={(value) => `+ Add "${value}"`}
+                            placeholder="City"
+                            styles={destinationSelectStyles}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                            menuPosition="fixed"
+                            className="min-w-0"
+                          />
+                          <CreatableSelect
+                            value={destinationPlace ? { value: destinationPlace, label: destinationPlace } : null}
+                            options={getPortOptions(locationRecords, destinationCountry, destinationCity)}
+                            onChange={(option) => handleFieldChange(idx, "destinationPlace", option?.value?.toUpperCase() || "")}
+                            onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationPlace", value)}
+                            isDisabled={locationsLoading || !destinationCity}
+                            isClearable
+                            formatCreateLabel={(value) => `+ Add "${value}"`}
+                            placeholder="Place"
+                            styles={destinationSelectStyles}
+                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                            menuPosition="fixed"
+                            className="min-w-0"
+                          />
                           <input
                             type="text"
                             value={destinationZipCode}

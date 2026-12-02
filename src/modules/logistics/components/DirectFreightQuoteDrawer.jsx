@@ -46,6 +46,7 @@ export default function DirectFreightQuoteDrawer({
   onClose,
   onSave,
   quote = null,
+  isReadOnly: propReadOnly = false,
   locationRecords = [],
   locationsLoading = false,
   savedQuoteLocationRecords = { origin: [], destination: [] },
@@ -53,11 +54,14 @@ export default function DirectFreightQuoteDrawer({
   useEscapeKey(onClose, isOpen);
 
   const isFinalized = quote?.status === "Finalized" || quote?.status === "Completed" || Boolean(quote?.isPreferred);
-  const { isReadOnly, isOneTimeAllowed, canOverride } = useFinalizationLock({
+  const finalizationLock = useFinalizationLock({
     status: isFinalized ? "Completed" : quote?.status,
     module: "freight_allocation",
     oneTimeEditUsed: quote?.oneTimeCompletedEditUsed,
   });
+  const isReadOnly = propReadOnly || finalizationLock.isReadOnly;
+  const isOneTimeAllowed = propReadOnly ? false : finalizationLock.isOneTimeAllowed;
+  const canOverride = finalizationLock.canOverride;
 
   const [productId, setProductId] = useState("");
   

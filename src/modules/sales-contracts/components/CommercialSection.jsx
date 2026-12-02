@@ -2,6 +2,8 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { DollarSign, ChevronDown, Truck, Plane, Ship, Train, MapPin } from "lucide-react";
 import Select from "react-select";
+import CreatableSelect from "react-select/creatable";
+import { toast } from "sonner";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   TRANSPORT_MODES,
@@ -19,6 +21,21 @@ function findLocationOption(options, value) {
   return options.find(
     (option) => option.value.trim().toUpperCase() === normalizedValue,
   ) || null;
+}
+
+function mergeLocationOptions(masterOptions, savedLocations = []) {
+  const optionsByName = new Map(
+    masterOptions.map((option) => [option.value.toLowerCase(), option]),
+  );
+  savedLocations.forEach((location) => {
+    optionsByName.set(location.locationName.toLowerCase(), {
+      value: location.locationName,
+      label: location.locationName,
+    });
+  });
+  return [...optionsByName.values()].sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -121,40 +138,6 @@ const selectStyles = {
 };
 
 // ---------------------------------------------------------------------------
-// LocationSelect — shared dropdown for all transport mode routing fields
-// ---------------------------------------------------------------------------
-function LocationSelect({ value, onChange, options, placeholder, isDisabled, isSearchable, hasError }) {
-  const selectedOption = findLocationOption(options, value);
-  return (
-    <Select
-      value={selectedOption}
-      onChange={(option) => onChange(option ? option.value : "")}
-      options={options}
-      placeholder={placeholder}
-      isDisabled={isDisabled}
-      isClearable
-      isSearchable={isSearchable}
-      styles={{
-        ...selectStyles,
-        menuPortal: (base) => ({ ...base, zIndex: 9999 }),
-        control: (base, state) => ({
-          ...selectStyles.control(base, state),
-          borderColor: hasError
-            ? "#fca5a5"
-            : state.isFocused
-              ? "#007aff"
-              : "#e5e7eb",
-        }),
-      }}
-      components={{ MenuList: VirtualMenuList }}
-      noOptionsMessage={() =>
-        isDisabled ? "Select a country first" : "No options found"
-      }
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Main CommercialSection component
 // ---------------------------------------------------------------------------
 export default function CommercialSection({ form, setForm, errors, masters, isView }) {
@@ -173,6 +156,14 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   const [portMasterRecords, setPortMasterRecords] = useState([]);
   const [locationsLoading, setLocationsLoading] = useState(true);
   const [locationsError, setLocationsError] = useState("");
+  const [railwayStations, setRailwayStations] = useState([]);
+  const [railwayStationsCountry, setRailwayStationsCountry] = useState("");
+  const [customOriginLocations, setCustomOriginLocations] = useState({ key: "", records: [] });
+  const [customDestinationLocations, setCustomDestinationLocations] = useState({ key: "", records: [] });
+  const [stationDialogOpen, setStationDialogOpen] = useState(false);
+  const [stationNameDraft, setStationNameDraft] = useState("");
+  const [stationCodeDraft, setStationCodeDraft] = useState("");
+  const [stationSaving, setStationSaving] = useState(false);
   useEffect(() => {
     let active = true;
     portsApi.getLocationOptions()
@@ -192,17 +183,101 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (originTransportMode !== "rail" || !form.originCountry) return undefined;
+
+    let active = true;
+    portsApi.getRailwayStations(form.originCountry)
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Railway station response is invalid");
+        }
+        if (active) {
+          setRailwayStations(response.data);
+          setRailwayStationsCountry(form.originCountry);
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load railway stations", error);
+        if (active) {
+          setRailwayStations([]);
+          setRailwayStationsCountry(form.originCountry);
+          toast.error(error?.response?.data?.message || "Unable to load railway stations.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [originTransportMode, form.originCountry]);
+
+  useEffect(() => {
+    if (originTransportMode === "rail" || !form.originCountry) return undefined;
+
+    let active = true;
+    const key = `${form.originCountry.toLowerCase()}:${originTransportMode}`;
+    portsApi.getContractTransportLocations(form.originCountry, originTransportMode)
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Origin transport location response is invalid");
+        }
+        if (active) setCustomOriginLocations({ key, records: response.data });
+      })
+      .catch((error) => {
+        console.error("Failed to load saved origin transport locations", error);
+        if (active) {
+          setCustomOriginLocations({ key, records: [] });
+          toast.error(error?.response?.data?.message || "Unable to load saved origin locations.");
+        }
+      });
+
+    return () => { active = false; };
+  }, [originTransportMode, form.originCountry]);
+
+  useEffect(() => {
+    if (!form.destinationCountry) return undefined;
+
+    let active = true;
+    const key = `${form.destinationCountry.toLowerCase()}:${destTransportMode}`;
+    portsApi.getContractTransportLocations(form.destinationCountry, destTransportMode)
+      .then((response) => {
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Destination transport location response is invalid");
+        }
+        if (active) setCustomDestinationLocations({ key, records: response.data });
+      })
+      .catch((error) => {
+        console.error("Failed to load saved destination transport locations", error);
+        if (active) {
+          setCustomDestinationLocations({ key, records: [] });
+          toast.error(error?.response?.data?.message || "Unable to load saved destination locations.");
+        }
+      });
+
+    return () => { active = false; };
+  }, [destTransportMode, form.destinationCountry]);
+
   const countryOptions = useMemo(
     () => getPortMasterCountryOptions(portMasterRecords),
     [portMasterRecords],
   );
   const originOptions = useMemo(
-    () => getPortLocationSelectOptions(portMasterRecords, form.originCountry, originTransportMode),
-    [portMasterRecords, form.originCountry, originTransportMode],
+    () => {
+      const baseOptions = getPortLocationSelectOptions(portMasterRecords, form.originCountry, originTransportMode);
+      const key = `${String(form.originCountry || "").toLowerCase()}:${originTransportMode}`;
+      const saved = customOriginLocations.key === key ? customOriginLocations.records : [];
+      return mergeLocationOptions(baseOptions, saved);
+    },
+    [portMasterRecords, form.originCountry, originTransportMode, customOriginLocations],
   );
   const destOptions = useMemo(
-    () => getPortLocationSelectOptions(portMasterRecords, form.destinationCountry, destTransportMode),
-    [portMasterRecords, form.destinationCountry, destTransportMode],
+    () => {
+      const baseOptions = getPortLocationSelectOptions(portMasterRecords, form.destinationCountry, destTransportMode);
+      const key = `${String(form.destinationCountry || "").toLowerCase()}:${destTransportMode}`;
+      const saved = customDestinationLocations.key === key ? customDestinationLocations.records : [];
+      return mergeLocationOptions(baseOptions, saved);
+    },
+    [portMasterRecords, form.destinationCountry, destTransportMode, customDestinationLocations],
   );
 
   const handleLocationCountryChange = (field, value) => {
@@ -210,6 +285,7 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
       ...current,
       [field]: value || "",
       [field === "originCountry" ? "originLocationName" : "destinationLocationName"]: "",
+      ...(field === "originCountry" ? { originStationCode: "" } : {}),
     }));
   };
 
@@ -222,7 +298,127 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
       ...f,
       originTransportMode: newMode,
       originLocationName: "",
+      originStationCode: "",
     }));
+  };
+
+  const railwayStationOptions = useMemo(() => {
+    const optionsByName = new Map(
+      originOptions.map((option) => [
+        option.value.toLowerCase(),
+        { ...option, stationCode: "" },
+      ]),
+    );
+    const stationsForCountry = railwayStationsCountry === form.originCountry
+      ? railwayStations
+      : [];
+    stationsForCountry.forEach((station) => {
+      optionsByName.set(station.stationName.toLowerCase(), {
+        value: station.stationName,
+        label: `${station.stationName} (${station.stationCode})`,
+        stationCode: station.stationCode,
+      });
+    });
+    return [...optionsByName.values()].sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+  }, [originOptions, railwayStations, railwayStationsCountry, form.originCountry]);
+
+  const selectedRailwayStation =
+    railwayStationOptions.find(
+      (station) =>
+        station.value.toLowerCase() ===
+        String(form.originLocationName || "").toLowerCase(),
+    ) ||
+    (form.originLocationName
+      ? {
+          value: form.originLocationName,
+          label: form.originStationCode
+            ? `${form.originLocationName} (${form.originStationCode})`
+            : form.originLocationName,
+          stationCode: form.originStationCode || "",
+        }
+      : null);
+
+  const handleCreateTransportLocation = async (side, value) => {
+    const isOrigin = side === "origin";
+    const countryName = isOrigin ? form.originCountry : form.destinationCountry;
+    const transportMode = isOrigin ? originTransportMode : destTransportMode;
+    const locationName = value.trim();
+    if (!countryName || !locationName) return;
+
+    try {
+      const response = await portsApi.createContractTransportLocation({
+        countryName,
+        transportMode,
+        locationName,
+      });
+      const location = response?.data;
+      if (!location) throw new Error("Saved transport location was not returned.");
+
+      const key = `${countryName.toLowerCase()}:${transportMode}`;
+      if (isOrigin) {
+        setCustomOriginLocations((current) => ({
+          key,
+          records: current.key === key
+            ? [...current.records.filter((item) => item.id !== location.id), location]
+            : [location],
+        }));
+        setForm((current) => ({ ...current, originLocationName: location.locationName }));
+      } else {
+        setCustomDestinationLocations((current) => ({
+          key,
+          records: current.key === key
+            ? [...current.records.filter((item) => item.id !== location.id), location]
+            : [location],
+        }));
+        setForm((current) => ({
+          ...current,
+          destinationLocationName: location.locationName,
+          deliveryPlace: location.locationName,
+        }));
+      }
+      toast.success(`${isOrigin ? "Origin" : "Destination"} location saved.`);
+    } catch (error) {
+      console.error("Failed to save contract transport location", error);
+      toast.error(error?.response?.data?.message || error.message || "Failed to save transport location.");
+    }
+  };
+
+  const handleSaveRailwayStation = async () => {
+    const stationName = stationNameDraft.trim();
+    const stationCode = stationCodeDraft.trim().toUpperCase();
+    if (!stationName || !stationCode || stationSaving) return;
+
+    setStationSaving(true);
+    try {
+      const response = await portsApi.createRailwayStation({
+        countryName: form.originCountry,
+        stationName,
+        stationCode,
+      });
+      const station = response?.data;
+      if (!station) throw new Error("Saved railway station was not returned.");
+
+      setRailwayStations((current) => [
+        ...current.filter((item) => item.id !== station.id),
+        station,
+      ]);
+      setForm((current) => ({
+        ...current,
+        originLocationName: station.stationName,
+        originStationCode: station.stationCode,
+      }));
+      setStationDialogOpen(false);
+      setStationNameDraft("");
+      setStationCodeDraft("");
+      toast.success("Railway station saved successfully.");
+    } catch (error) {
+      console.error("Failed to save railway station", error);
+      toast.error(error?.response?.data?.message || error.message || "Failed to save railway station.");
+    } finally {
+      setStationSaving(false);
+    }
   };
 
   // Handler: change destination transport mode → clear location
@@ -324,19 +520,117 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                 </label>
                 {isView ? (
                   <div className={`${inp} text-gray-700`}>
-                    {form.originLocationName || "—"}
+                    {form.originLocationName
+                      ? `${form.originLocationName}${originTransportMode === "rail" && form.originStationCode ? ` (${form.originStationCode})` : ""}`
+                      : "—"}
                   </div>
+                ) : originTransportMode === "rail" ? (
+                  <CreatableSelect
+                    value={selectedRailwayStation}
+                    options={railwayStationOptions}
+                    onChange={(option) => setForm((current) => ({
+                      ...current,
+                      originLocationName: option?.value || "",
+                      originStationCode: option?.stationCode || "",
+                    }))}
+                    onCreateOption={(value) => {
+                      setStationNameDraft(value.trim());
+                      setStationCodeDraft("");
+                      setStationDialogOpen(true);
+                    }}
+                    isDisabled={!form.originCountry || locationsLoading}
+                    isLoading={locationsLoading}
+                    isClearable
+                    isSearchable
+                    formatCreateLabel={(value) => `+ Add "${value}"`}
+                    noOptionsMessage={({ inputValue }) =>
+                      !form.originCountry
+                        ? "Select a country first"
+                        : inputValue.trim()
+                          ? "No station found — type to add"
+                          : "Search or type a station name..."
+                    }
+                    placeholder={form.originCountry ? "Search origin station..." : originConfig.noCountryHint}
+                    styles={selectStyles}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                    menuPosition="fixed"
+                    components={{ MenuList: VirtualMenuList }}
+                  />
                 ) : (
-                  <LocationSelect
-                    key={`origin-${form.originCountry}-${originTransportMode}`}
-                    value={form.originLocationName || ""}
-                    onChange={(val) => setForm((f) => ({ ...f, originLocationName: val }))}
+                  <CreatableSelect
+                    value={findLocationOption(originOptions, form.originLocationName) || (form.originLocationName ? { value: form.originLocationName, label: form.originLocationName } : null)}
+                    onChange={(option) => setForm((current) => ({ ...current, originLocationName: option?.value || "" }))}
                     options={originOptions}
                     placeholder={form.originCountry ? originConfig.originPlaceholder : originConfig.noCountryHint}
                     isDisabled={!form.originCountry || locationsLoading}
                     isSearchable={originConfig.isSearchable}
-                    hasError={!!errors.originLocationName}
+                    isClearable
+                    formatCreateLabel={(value) => `+ Add "${value}"`}
+                    onCreateOption={(value) => handleCreateTransportLocation("origin", value)}
+                    noOptionsMessage={({ inputValue }) =>
+                      !form.originCountry
+                        ? "Select a country first"
+                        : inputValue.trim()
+                          ? "No location found — type to add"
+                          : "Search or type a location..."
+                    }
+                    styles={{
+                      ...selectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+                      control: (base, state) => ({
+                        ...selectStyles.control(base, state),
+                        borderColor: errors.originLocationName
+                          ? "#fca5a5"
+                          : state.isFocused
+                            ? "#007aff"
+                            : "#e5e7eb",
+                      }),
+                    }}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                    menuPosition="fixed"
+                    components={{ MenuList: VirtualMenuList }}
                   />
+                )}
+                {stationDialogOpen && originTransportMode === "rail" && !isView && (
+                  <div className="mt-2 p-3 bg-white border border-blue-100 rounded-xl space-y-2">
+                    <p className="text-[11px] font-semibold text-gray-700">
+                      Add railway station in {form.originCountry}
+                    </p>
+                    <input
+                      type="text"
+                      value={stationNameDraft}
+                      onChange={(event) => setStationNameDraft(event.target.value)}
+                      placeholder="Station name"
+                      maxLength={150}
+                      className={inp}
+                    />
+                    <input
+                      type="text"
+                      value={stationCodeDraft}
+                      onChange={(event) => setStationCodeDraft(event.target.value.toUpperCase())}
+                      placeholder="Station code"
+                      maxLength={30}
+                      className={`${inp} uppercase`}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setStationDialogOpen(false)}
+                        disabled={stationSaving}
+                        className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveRailwayStation}
+                        disabled={stationSaving || !stationNameDraft.trim() || !stationCodeDraft.trim()}
+                        className="px-3 py-1.5 text-xs font-semibold text-white bg-[#007aff] rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                      >
+                        {stationSaving ? "Saving..." : "Save Station"}
+                      </button>
+                    </div>
+                  </div>
                 )}
                 {errors.originLocationName && (
                   <p className={err}>{errors.originLocationName}</p>
@@ -465,10 +759,18 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                       : (form.destinationLocationName || "—")}
                   </div>
                 ) : (
-                  <LocationSelect
-                    key={`dest-${form.destinationCountry}-${destTransportMode}-${isDeliveryPlaceRequired ? "editable" : "disabled"}`}
-                    value={!isDeliveryPlaceRequired ? "" : (form.destinationLocationName || "")}
-                    onChange={(val) => setForm((f) => ({ ...f, destinationLocationName: val, deliveryPlace: val }))}
+                  <CreatableSelect
+                    value={!isDeliveryPlaceRequired
+                      ? null
+                      : findLocationOption(destOptions, form.destinationLocationName) ||
+                        (form.destinationLocationName
+                          ? { value: form.destinationLocationName, label: form.destinationLocationName }
+                          : null)}
+                    onChange={(option) => setForm((current) => ({
+                      ...current,
+                      destinationLocationName: option?.value || "",
+                      deliveryPlace: option?.value || "",
+                    }))}
                     options={destOptions}
                     placeholder={
                       !isDeliveryPlaceRequired
@@ -479,7 +781,31 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                     }
                     isDisabled={!form.destinationCountry || locationsLoading || !isDeliveryPlaceRequired}
                     isSearchable={destConfig.isSearchable}
-                    hasError={isDeliveryPlaceRequired && !!errors.destinationLocationName}
+                    isClearable
+                    formatCreateLabel={(value) => `+ Add "${value}"`}
+                    onCreateOption={(value) => handleCreateTransportLocation("destination", value)}
+                    noOptionsMessage={({ inputValue }) =>
+                      !form.destinationCountry
+                        ? "Select a country first"
+                        : inputValue.trim()
+                          ? "No location found — type to add"
+                          : "Search or type a location..."
+                    }
+                    styles={{
+                      ...selectStyles,
+                      menuPortal: (base) => ({ ...base, zIndex: 9999 }),
+                      control: (base, state) => ({
+                        ...selectStyles.control(base, state),
+                        borderColor: isDeliveryPlaceRequired && errors.destinationLocationName
+                          ? "#fca5a5"
+                          : state.isFocused
+                            ? "#007aff"
+                            : "#e5e7eb",
+                      }),
+                    }}
+                    menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                    menuPosition="fixed"
+                    components={{ MenuList: VirtualMenuList }}
                   />
                 )}
                 {errors.destinationLocationName && isDeliveryPlaceRequired && (

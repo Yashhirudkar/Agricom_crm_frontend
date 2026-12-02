@@ -1307,6 +1307,7 @@ export default function FreightManagementPage() {
               setAddModalOpen(false);
               setEditTarget(null);
             }}
+            isReadOnly={editTarget?.isViewOnly || false}
             onSave={async (data) => {
               try {
                 if (editTarget?.id && !editTarget?.isDuplicate) {

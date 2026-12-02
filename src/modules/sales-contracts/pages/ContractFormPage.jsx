@@ -9,7 +9,10 @@ import { useSalesMasters } from "../hooks/useSalesContracts";
 import { salesContractApi } from "../services/salesContractApi";
 import { enquiryApi } from "@/modules/enquiries/services/enquiryApi";
 import { enquiriesApi } from "@/modules/enquiries/services/enquiriesApi";
-import { getCurrentFinancialYear, getFinancialYearForDate } from "../utils/dateUtils";
+import {
+  getCurrentFinancialYear,
+  getFinancialYearForDate,
+} from "../utils/dateUtils";
 import { cleanNumberValue, formatNumberDisplay } from "../utils/formatUtils";
 import { isDivisible } from "../utils/scheduleUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
@@ -20,9 +23,13 @@ import ItemsTable from "../components/ItemsTable";
 import ShipmentTable from "../components/ShipmentTable";
 import DocumentSection from "../components/DocumentSection";
 import InternationalBankDetailsSection from "@/components/banks/InternationalBankDetailsSection";
-import RemarksSection, { DEFAULT_CONTRACT_NOTE } from "../components/RemarksSection";
+import RemarksSection, {
+  DEFAULT_CONTRACT_NOTE,
+} from "../components/RemarksSection";
 import TermsSection from "../components/TermsSection";
-import OtherConditionsSection, { DEFAULT_OTHER_CONDITIONS } from "../components/OtherConditionsSection";
+import OtherConditionsSection, {
+  DEFAULT_OTHER_CONDITIONS,
+} from "../components/OtherConditionsSection";
 import DisputeResolutionSection from "../components/DisputeResolutionSection";
 import ForceMajeureSection from "../components/ForceMajeureSection";
 import ContractAcceptanceSection from "../components/ContractAcceptanceSection";
@@ -52,6 +59,7 @@ const defaultForm = () => ({
   originTransportMode: "sea",
   destinationTransportMode: "sea",
   originLocationName: "",
+  originStationCode: "",
   destinationLocationName: "",
   // Legacy fields kept for backward compat (not used in new contracts)
   portOfLoading: "",
@@ -88,8 +96,8 @@ function getEnquiryDestination(enquiry, savedDestinations = []) {
 
   const defaultRoute = Array.isArray(enquiry.transportDetails)
     ? [...enquiry.transportDetails].sort(
-      (a, b) => Number(a.sequence ?? 1) - Number(b.sequence ?? 1)
-    )[0]
+        (a, b) => Number(a.sequence ?? 1) - Number(b.sequence ?? 1),
+      )[0]
     : null;
   const routeDestination =
     typeof defaultRoute?.destination === "string"
@@ -97,8 +105,10 @@ function getEnquiryDestination(enquiry, savedDestinations = []) {
       : "";
   if (routeDestination) return routeDestination;
 
-  const savedDestination = (Array.isArray(savedDestinations) ? savedDestinations : []).find(
-    (destination) => typeof destination === "string" && destination.trim()
+  const savedDestination = (
+    Array.isArray(savedDestinations) ? savedDestinations : []
+  ).find(
+    (destination) => typeof destination === "string" && destination.trim(),
   );
   if (savedDestination) return savedDestination;
   if (enquiry.shipmentMode === "SHIP") {
@@ -124,7 +134,8 @@ function validate(form, isAutoNumber) {
   const isRailFreight = transportMode === "RAIL";
   if (!form.financialYear) e.financialYear = "Financial Year is required";
   // For auto-generated sellers, contractNumber is not required from user
-  if (!isAutoNumber && !form.contractNumber?.trim()) e.contractNumber = "Contract No. is required";
+  if (!isAutoNumber && !form.contractNumber?.trim())
+    e.contractNumber = "Contract No. is required";
   if (!form.contractDate) e.contractDate = "Contract Date is required";
   if (!form.buyerId) e.buyerId = "Buyer is required";
   // Commercial Details fields are optional (not required)
@@ -139,21 +150,38 @@ function validate(form, isAutoNumber) {
       if (!item.bagTypeId) rowErrors.push("Bag Type");
       if (!item.packingTypeId) rowErrors.push("Packing Type");
       if (!item.quality?.trim()) rowErrors.push("Quality");
-      if (!item.qtyPerCount || parseFloat(item.qtyPerCount) <= 0) rowErrors.push("Qty Per Count");
+      if (!item.qtyPerCount || parseFloat(item.qtyPerCount) <= 0)
+        rowErrors.push("Qty Per Count");
       if (isSeaFreight && !item.containerType) rowErrors.push("Container Type");
-      if (!item.quantity || parseFloat(item.quantity) <= 0) rowErrors.push("Quantity");
+      if (!item.quantity || parseFloat(item.quantity) <= 0)
+        rowErrors.push("Quantity");
       if (isRailFreight) {
         // Skip exact multiple validation for Rail Freight / Wagon
-      } else if (item.quantity && item.qtyPerCount && parseFloat(item.qtyPerCount) > 0 && !isDivisible(item.quantity, item.qtyPerCount)) {
-        rowErrors.push(`Product Quantity (${item.quantity} MT) is not divisible by Qty Per Count (${item.qtyPerCount} MT). Product Quantity must be an exact multiple of Qty Per Count.`);
+      } else if (
+        item.quantity &&
+        item.qtyPerCount &&
+        parseFloat(item.qtyPerCount) > 0 &&
+        !isDivisible(item.quantity, item.qtyPerCount)
+      ) {
+        rowErrors.push(
+          `Product Quantity (${item.quantity} MT) is not divisible by Qty Per Count (${item.qtyPerCount} MT). Product Quantity must be an exact multiple of Qty Per Count.`,
+        );
       }
-      if (!item.unitPrice || parseFloat(item.unitPrice) <= 0) rowErrors.push("Unit Price");
-      if (rowErrors.length > 0) itemErrors.push(`Item ${idx + 1}: ${rowErrors.join(", ")} required`);
+      if (!item.unitPrice || parseFloat(item.unitPrice) <= 0)
+        rowErrors.push("Unit Price");
+      if (rowErrors.length > 0)
+        itemErrors.push(`Item ${idx + 1}: ${rowErrors.join(", ")} required`);
     });
     if (itemErrors.length > 0) e.items = itemErrors.join(" · ");
   }
-  const totalProductQty = (form.items || []).reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-  const totalShipmentQty = (form.shipments || []).reduce((sum, s) => sum + (parseFloat(s.quantity) || 0), 0);
+  const totalProductQty = (form.items || []).reduce(
+    (sum, item) => sum + (parseFloat(item.quantity) || 0),
+    0,
+  );
+  const totalShipmentQty = (form.shipments || []).reduce(
+    (sum, s) => sum + (parseFloat(s.quantity) || 0),
+    0,
+  );
 
   const hasDivisibilityError = isRailFreight
     ? false
@@ -161,7 +189,7 @@ function validate(form, isAutoNumber) {
         (item) =>
           parseFloat(item.quantity) > 0 &&
           parseFloat(item.qtyPerCount) > 0 &&
-          !isDivisible(item.quantity, item.qtyPerCount)
+          !isDivisible(item.quantity, item.qtyPerCount),
       );
 
   // Suppress duplicate shipment errors when divisibility error is active
@@ -173,9 +201,16 @@ function validate(form, isAutoNumber) {
     } else if (!form.shipments || form.shipments.length === 0) {
       e.shipments = "At least one shipment is required";
     } else {
-      const hasNegativeQty = form.shipments.some(s => parseFloat(s.quantity) < 0);
-      const hasInvalidContainers = form.shipments.some(s => s.noOfContainers === "" || s.noOfContainers === null || parseInt(s.noOfContainers, 10) < 1);
-      const missingDate = form.shipments.some(s => !s.shipmentDate);
+      const hasNegativeQty = form.shipments.some(
+        (s) => parseFloat(s.quantity) < 0,
+      );
+      const hasInvalidContainers = form.shipments.some(
+        (s) =>
+          s.noOfContainers === "" ||
+          s.noOfContainers === null ||
+          parseInt(s.noOfContainers, 10) < 1,
+      );
+      const missingDate = form.shipments.some((s) => !s.shipmentDate);
 
       if (hasNegativeQty) {
         e.shipments = "Shipment quantity cannot be negative";
@@ -183,13 +218,20 @@ function validate(form, isAutoNumber) {
         e.shipments = "Every shipment must have at least 1 container";
       } else if (missingDate) {
         e.shipments = "Shipment date is required for all shipments";
-      } else if (totalProductQty > 0 && Math.abs(totalShipmentQty - totalProductQty) > 0.001) {
+      } else if (
+        totalProductQty > 0 &&
+        Math.abs(totalShipmentQty - totalProductQty) > 0.001
+      ) {
         e.shipments = `Shipment Quantity Total (${formatNumberDisplay(totalShipmentQty)} MT) does not match Product Quantity (${formatNumberDisplay(totalProductQty)} MT).`;
       }
     }
   }
 
-  if (form.transportDetails && Array.isArray(form.transportDetails) && form.transportDetails.length > 0) {
+  if (
+    form.transportDetails &&
+    Array.isArray(form.transportDetails) &&
+    form.transportDetails.length > 0
+  ) {
     for (let i = 0; i < form.transportDetails.length; i++) {
       const r = form.transportDetails[i];
       if (!r.origin?.trim() || !r.incoterm?.trim() || !r.destination?.trim()) {
@@ -236,7 +278,10 @@ export default function ContractFormPage({ editId, viewId }) {
     setForm((f) => {
       const oldDate = f.contractDate;
       const updatedShipments = (f.shipments || []).map((s) => {
-        if (!s.isDateCustomized && (s.shipmentDate === oldDate || !s.shipmentDate)) {
+        if (
+          !s.isDateCustomized &&
+          (s.shipmentDate === oldDate || !s.shipmentDate)
+        ) {
           return { ...s, shipmentDate: newDate };
         }
         return s;
@@ -259,24 +304,26 @@ export default function ContractFormPage({ editId, viewId }) {
         const c = res.data;
         const [linkedEnquiry, savedEnquiryDestinations] = c.enquiryId
           ? await Promise.all([
-            enquiryApi.getOne(c.enquiryId),
-            enquiriesApi.getDestinations(c.enquiryId),
-          ])
+              enquiryApi.getOne(c.enquiryId),
+              enquiriesApi.getDestinations(c.enquiryId),
+            ])
           : [null, []];
         const legacyEnquiryDestination =
           Boolean(c.enquiryId) &&
           c.destinationSelectionMode === "select" &&
           !c.enquiryDestination;
-        const destinationSelectionMode =
-          legacyEnquiryDestination
-            ? "enquiry"
-            : c.destinationSelectionMode || (c.enquiryId ? "enquiry" : "select");
+        const destinationSelectionMode = legacyEnquiryDestination
+          ? "enquiry"
+          : c.destinationSelectionMode || (c.enquiryId ? "enquiry" : "select");
         setForm({
           enquiryId: c.enquiryId || null,
           // financialYear is now a plain string from the server
           financialYear: c.financialYear || getCurrentFinancialYear(),
           contractNumber: c.contractNumber || "",
-          businessReference: c.businessTransaction?.businessReference || c.businessReference || "",
+          businessReference:
+            c.businessTransaction?.businessReference ||
+            c.businessReference ||
+            "",
           contractDate: c.contractDate ? c.contractDate.split("T")[0] : "",
           contractType: c.contractType || "Export",
           buyerId: c.buyerId || "",
@@ -295,18 +342,20 @@ export default function ContractFormPage({ editId, viewId }) {
             c.enquiryDestination ||
             (destinationSelectionMode === "enquiry"
               ? getEnquiryDestination(
-                linkedEnquiry?.data || linkedEnquiry,
-                savedEnquiryDestinations
-              ) ||
-              c.destinationLocationName ||
-              c.portOfDischarge ||
-              ""
+                  linkedEnquiry?.data || linkedEnquiry,
+                  savedEnquiryDestinations,
+                ) ||
+                c.destinationLocationName ||
+                c.portOfDischarge ||
+                ""
               : ""),
           // Multi-Modal Transport Routing
-          originTransportMode: c.originTransportMode || c.transportMode || "sea",
-          destinationTransportMode: c.destinationTransportMode || c.transportMode || "sea",
-          originLocationName:
-            c.originLocationName || c.portOfLoading || "",
+          originTransportMode:
+            c.originTransportMode || c.transportMode || "sea",
+          destinationTransportMode:
+            c.destinationTransportMode || c.transportMode || "sea",
+          originLocationName: c.originLocationName || c.portOfLoading || "",
+          originStationCode: c.originStationCode || "",
           destinationLocationName:
             c.destinationLocationName || c.portOfDischarge || "",
           // Keep legacy fields as-is for older records
@@ -314,7 +363,9 @@ export default function ContractFormPage({ editId, viewId }) {
           portOfDischarge: c.portOfDischarge || "",
           remarks: c.remarks || "",
           terms: Array.isArray(c.terms) ? c.terms : [],
-          otherConditions: Array.isArray(c.otherConditions) ? c.otherConditions : [],
+          otherConditions: Array.isArray(c.otherConditions)
+            ? c.otherConditions
+            : [],
           disputeResolution: c.disputeResolution || null,
           forceMajeure: c.forceMajeure || null,
           sellerCompanyName: c.sellerCompanyName || "",
@@ -328,28 +379,44 @@ export default function ContractFormPage({ editId, viewId }) {
           numShipments: c.shipments?.length || 1,
           items: (c.items || []).map((item, idx) => {
             const overrideQuality =
-              (c.printOverrides?.[`quality_${idx}`] !== undefined && c.printOverrides?.[`quality_${idx}`] !== null && String(c.printOverrides?.[`quality_${idx}`]).trim() !== "")
+              c.printOverrides?.[`quality_${idx}`] !== undefined &&
+              c.printOverrides?.[`quality_${idx}`] !== null &&
+              String(c.printOverrides?.[`quality_${idx}`]).trim() !== ""
                 ? String(c.printOverrides[`quality_${idx}`]).trim()
-                : (idx === 0 && c.printOverrides?.quality_0 !== undefined && c.printOverrides?.quality_0 !== null && String(c.printOverrides?.quality_0).trim() !== "")
+                : idx === 0 &&
+                    c.printOverrides?.quality_0 !== undefined &&
+                    c.printOverrides?.quality_0 !== null &&
+                    String(c.printOverrides?.quality_0).trim() !== ""
                   ? String(c.printOverrides.quality_0).trim()
                   : null;
 
             const resolvedQuality =
-              (item.quality && String(item.quality).trim() !== "")
+              item.quality && String(item.quality).trim() !== ""
                 ? String(item.quality).trim()
-                : (overrideQuality ||
-                  [item.product?.qualitySubType, item.product?.specification, item.productQuality, c.quality]
+                : overrideQuality ||
+                  [
+                    item.product?.qualitySubType,
+                    item.product?.specification,
+                    item.productQuality,
+                    c.quality,
+                  ]
                     .filter(Boolean)
                     .join(" - ") ||
                   c.enquiry?.purity ||
-                  "");
+                  "";
 
             return {
               id: item.id,
               productId: item.productId || "",
-              origin: item.origin || item.originCountry || c.originCountry || "",
+              origin:
+                item.origin || item.originCountry || c.originCountry || "",
               quality: resolvedQuality,
-              marking: item.marking || (idx === 0 ? c.printOverrides?.marking_0 : c.printOverrides?.[`marking_${idx}`]) || "",
+              marking:
+                item.marking ||
+                (idx === 0
+                  ? c.printOverrides?.marking_0
+                  : c.printOverrides?.[`marking_${idx}`]) ||
+                "",
               bagTypeId: item.bagTypeId || "",
               packingTypeId: item.packingTypeId || "",
               bagSpecificationId: item.bagSpecificationId || null,
@@ -366,7 +433,10 @@ export default function ContractFormPage({ editId, viewId }) {
             shipmentNo: s.shipmentNo || i + 1,
             shipmentDate: s.shipmentDate ? s.shipmentDate.split("T")[0] : "",
             quantity: cleanNumberValue(s.quantity),
-            noOfContainers: s.noOfContainers != null && s.noOfContainers !== "" ? Math.max(1, parseInt(s.noOfContainers, 10)) : 1,
+            noOfContainers:
+              s.noOfContainers != null && s.noOfContainers !== ""
+                ? Math.max(1, parseInt(s.noOfContainers, 10))
+                : 1,
             ratePerMt: cleanNumberValue(s.ratePerMt),
             // Normalize to Contract Currency — discard any row-level divergence from older data
             currencyCode: c.currencyCode || "",
@@ -375,7 +445,7 @@ export default function ContractFormPage({ editId, viewId }) {
             freight: cleanNumberValue(s.freight),
             remarks: s.remarks || "",
           })),
-          documents: (c.documents || []).map(d => ({
+          documents: (c.documents || []).map((d) => ({
             id: d.id,
             tradeDocumentId: d.tradeDocumentId,
             isMandatory: d.isMandatory || false,
@@ -384,7 +454,6 @@ export default function ContractFormPage({ editId, viewId }) {
           transportDetails: c.transportDetails || [],
           printOverrides: c.printOverrides || {},
         });
-
       } catch (err) {
         setPageError("Failed to load contract details.");
       } finally {
@@ -400,43 +469,69 @@ export default function ContractFormPage({ editId, viewId }) {
    * Prefix = <BuyerInitial><SellerCode> — so both buyer and seller are needed.
    * On edit/view — the contract number is already known and must not change.
    */
-  const fetchContractNumberPreview = useCallback(async (sellerId, buyerId, financialYear) => {
-    if (!enquiryId || !sellerId || !buyerId || !financialYear || isEdit || isView) {
-      setContractNumberPreview(undefined);
-      setIsAutoNumber(false);
-      return;
-    }
-    setIsLoadingContractNumber(true);
-    try {
-      const res = await salesContractApi.getNextContractNumber(sellerId, buyerId, financialYear);
-      const contractNo = res.data?.contractNo;
-      if (contractNo) {
-        // Auto-number seller
-        setContractNumberPreview(contractNo);
-        setIsAutoNumber(true);
-        // Clear any manually typed contract number
-        setForm(f => ({ ...f, contractNumber: "" }));
-      } else {
-        // Regular seller — manual entry
+  const fetchContractNumberPreview = useCallback(
+    async (sellerId, buyerId, financialYear) => {
+      if (
+        !enquiryId ||
+        !sellerId ||
+        !buyerId ||
+        !financialYear ||
+        isEdit ||
+        isView
+      ) {
         setContractNumberPreview(undefined);
         setIsAutoNumber(false);
+        return;
       }
-    } catch (err) {
-      // Silently fail — user can still type manually
-      setContractNumberPreview(undefined);
-      setIsAutoNumber(false);
-    } finally {
-      setIsLoadingContractNumber(false);
-    }
-  }, [enquiryId, isEdit, isView]);
+      setIsLoadingContractNumber(true);
+      try {
+        const res = await salesContractApi.getNextContractNumber(
+          sellerId,
+          buyerId,
+          financialYear,
+        );
+        const contractNo = res.data?.contractNo;
+        if (contractNo) {
+          // Auto-number seller
+          setContractNumberPreview(contractNo);
+          setIsAutoNumber(true);
+          // Clear any manually typed contract number
+          setForm((f) => ({ ...f, contractNumber: "" }));
+        } else {
+          // Regular seller — manual entry
+          setContractNumberPreview(undefined);
+          setIsAutoNumber(false);
+        }
+      } catch (err) {
+        // Silently fail — user can still type manually
+        setContractNumberPreview(undefined);
+        setIsAutoNumber(false);
+      } finally {
+        setIsLoadingContractNumber(false);
+      }
+    },
+    [enquiryId, isEdit, isView],
+  );
 
   // Preview numbers only for contracts created from a linked enquiry.
   useEffect(() => {
     if (enquiryId && !isEdit && !isView) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchContractNumberPreview(form.sellerId, form.buyerId, form.financialYear);
+      fetchContractNumberPreview(
+        form.sellerId,
+        form.buyerId,
+        form.financialYear,
+      );
     }
-  }, [enquiryId, form.sellerId, form.buyerId, form.financialYear, isEdit, isView, fetchContractNumberPreview]);
+  }, [
+    enquiryId,
+    form.sellerId,
+    form.buyerId,
+    form.financialYear,
+    isEdit,
+    isView,
+    fetchContractNumberPreview,
+  ]);
 
   // Auto-fill from Enquiry (Create mode only)
   useEffect(() => {
@@ -463,18 +558,25 @@ export default function ContractFormPage({ editId, viewId }) {
             activeCompany?.name,
           ]
             .filter(Boolean)
-            .map(name => name.trim().toLowerCase());
+            .map((name) => name.trim().toLowerCase());
           const foundSeller =
             sellerNames
-              .map(name => sellers.find(
-                seller => seller.entityName?.trim().toLowerCase() === name
-              ))
+              .map((name) =>
+                sellers.find(
+                  (seller) => seller.entityName?.trim().toLowerCase() === name,
+                ),
+              )
               .find(Boolean) ||
             sellerNames
-              .map(name => sellers.find((seller) => {
-                const entityName = seller.entityName?.trim().toLowerCase();
-                return entityName && (entityName.startsWith(name) || name.startsWith(entityName));
-              }))
+              .map((name) =>
+                sellers.find((seller) => {
+                  const entityName = seller.entityName?.trim().toLowerCase();
+                  return (
+                    entityName &&
+                    (entityName.startsWith(name) || name.startsWith(entityName))
+                  );
+                }),
+              )
               .find(Boolean);
           if (foundSeller) matchedSellerId = foundSeller.id;
         }
@@ -497,7 +599,7 @@ export default function ContractFormPage({ editId, viewId }) {
               (st.code && st.code.toLowerCase() === cand) ||
               (st.name && st.name.toLowerCase() === cand) ||
               (st.code && cand.includes(st.code.toLowerCase())) ||
-              (st.name && cand.includes(st.name.toLowerCase()))
+              (st.name && cand.includes(st.name.toLowerCase())),
           );
           if (foundSt) matchedShipmentTypeId = foundSt.id;
         }
@@ -507,7 +609,7 @@ export default function ContractFormPage({ editId, viewId }) {
         if (eq.paymentTerms && masters.paymentTerms) {
           const ptLower = eq.paymentTerms.trim().toLowerCase();
           const foundPt = masters.paymentTerms.find(
-            pt => pt.name && pt.name.toLowerCase() === ptLower
+            (pt) => pt.name && pt.name.toLowerCase() === ptLower,
           );
           if (foundPt) matchedPaymentTermId = foundPt.id;
         }
@@ -523,12 +625,12 @@ export default function ContractFormPage({ editId, viewId }) {
         // Map product items from Enquiry
         let mappedItems = [];
         if (eq.items && eq.items.length > 0) {
-          mappedItems = eq.items.map(item => {
+          mappedItems = eq.items.map((item) => {
             let matchedBagTypeId = "";
             if (item.bagType && masters.bagTypes) {
               const btLower = item.bagType.trim().toLowerCase();
               const foundBt = masters.bagTypes.find(
-                b => b.name && b.name.toLowerCase() === btLower
+                (b) => b.name && b.name.toLowerCase() === btLower,
               );
               if (foundBt) matchedBagTypeId = foundBt.id;
             }
@@ -537,7 +639,7 @@ export default function ContractFormPage({ editId, viewId }) {
             if (item.packingType && masters.packingTypes) {
               const ptLower = item.packingType.trim().toLowerCase();
               const foundPt = masters.packingTypes.find(
-                p => p.name && p.name.toLowerCase() === ptLower
+                (p) => p.name && p.name.toLowerCase() === ptLower,
               );
               if (foundPt) matchedPackingTypeId = foundPt.id;
             }
@@ -547,13 +649,26 @@ export default function ContractFormPage({ editId, viewId }) {
             const itemAmount = parseFloat((itemQty * itemRate).toFixed(2));
 
             // Default qtyPerCount to product-level container capacity or fallback to itemQty
-            const matchedProduct = masters.products?.find(p => p.id === (item.productId ? Number(item.productId) : null));
-            const defaultQtyPerCount = parseFloat(matchedProduct?.qty20ftContainer) || parseFloat(matchedProduct?.qty40ftContainer) || itemQty || "";
+            const matchedProduct = masters.products?.find(
+              (p) => p.id === (item.productId ? Number(item.productId) : null),
+            );
+            const defaultQtyPerCount =
+              parseFloat(matchedProduct?.qty20ftContainer) ||
+              parseFloat(matchedProduct?.qty40ftContainer) ||
+              itemQty ||
+              "";
 
             return {
               productId: item.productId ? Number(item.productId) : "",
-              origin: item.countryOfOrigin || eq.originCountry || eq.originCountryId || "",
-              quality: [item.qualitySubType, item.specification].filter(Boolean).join(" - ") || "",
+              origin:
+                item.countryOfOrigin ||
+                eq.originCountry ||
+                eq.originCountryId ||
+                "",
+              quality:
+                [item.qualitySubType, item.specification]
+                  .filter(Boolean)
+                  .join(" - ") || "",
               marking: "",
               bagTypeId: matchedBagTypeId,
               packingTypeId: matchedPackingTypeId,
@@ -568,20 +683,35 @@ export default function ContractFormPage({ editId, viewId }) {
           });
         }
 
-        // Multi-Modal transport mode mapping from Enquiry
-        const mappedOriginMode = eq.shipmentMode === "ROAD" ? "road"
-          : eq.shipmentMode === "AIR" ? "air"
-            : eq.shipmentMode === "RAIL" ? "rail"
-              : "sea";
-        const mappedDestMode = eq.shipmentMode === "ROAD" ? "road"
-          : eq.shipmentMode === "AIR" ? "air"
-            : eq.shipmentMode === "RAIL" ? "rail"
-              : "sea";
+        // Keep origin routing tied to the enquiry's overall shipment mode.
+        const mappedOriginMode =
+          eq.shipmentMode === "ROAD"
+            ? "road"
+            : eq.shipmentMode === "AIR"
+              ? "air"
+              : eq.shipmentMode === "RAIL"
+                ? "rail"
+                : "sea";
+        const shipmentTypeDestinationModes = {
+          FCL: "sea",
+          VESSEL: "bulk",
+          TRUCK: "road",
+          WAGON: "rail",
+          TRUCK_WAGON: "road",
+        };
+        const mappedDestMode =
+          shipmentTypeDestinationModes[
+            String(eq.shipmentType || "").toUpperCase()
+          ] || mappedOriginMode;
 
-        const savedEnquiryDestinations = await enquiriesApi.getDestinations(enquiryId);
-        const resolvedEnquiryDestination = getEnquiryDestination(eq, savedEnquiryDestinations);
+        const savedEnquiryDestinations =
+          await enquiriesApi.getDestinations(enquiryId);
+        const resolvedEnquiryDestination = getEnquiryDestination(
+          eq,
+          savedEnquiryDestinations,
+        );
 
-        setForm(f => ({
+        setForm((f) => ({
           ...f,
           enquiryId: eq.id || enquiryId,
           businessReference: eq.businessReference || f.businessReference,
@@ -611,25 +741,43 @@ export default function ContractFormPage({ editId, viewId }) {
           // Legacy port fields
           portOfLoading: eq.portOfLoading || eq.polPort || "",
           portOfDischarge: eq.destinationPort || eq.podPort || "",
-          transportDetails: eq.transportDetails && eq.transportDetails.length > 0
-            ? eq.transportDetails.map((r, i) => {
-              const matchedSt = masters.shipmentTypes?.find(st => st.id === (matchedShipmentTypeId || f.shipmentTypeId));
-              const defaultIncoterm = matchedSt ? (matchedSt.code || matchedSt.name) : "";
-              return {
-                sequence: i + 1,
-                origin: r.origin || "",
-                incoterm: r.incoterm || defaultIncoterm || "",
-                destination: r.destination || "",
-              };
-            })
-            : (matchedShipmentTypeId
-              ? [{
-                sequence: 1,
-                origin: eq.originPort || eq.originCity || eq.originCountryId || "",
-                incoterm: masters.shipmentTypes?.find(st => st.id === matchedShipmentTypeId)?.code || "",
-                destination: resolvedEnquiryDestination || eq.destinationCountry || "",
-              }]
-              : f.transportDetails || []),
+          transportDetails:
+            eq.transportDetails && eq.transportDetails.length > 0
+              ? eq.transportDetails.map((r, i) => {
+                  const matchedSt = masters.shipmentTypes?.find(
+                    (st) =>
+                      st.id === (matchedShipmentTypeId || f.shipmentTypeId),
+                  );
+                  const defaultIncoterm = matchedSt
+                    ? matchedSt.code || matchedSt.name
+                    : "";
+                  return {
+                    sequence: i + 1,
+                    origin: r.origin || "",
+                    incoterm: r.incoterm || defaultIncoterm || "",
+                    destination: r.destination || "",
+                  };
+                })
+              : matchedShipmentTypeId
+                ? [
+                    {
+                      sequence: 1,
+                      origin:
+                        eq.originPort ||
+                        eq.originCity ||
+                        eq.originCountryId ||
+                        "",
+                      incoterm:
+                        masters.shipmentTypes?.find(
+                          (st) => st.id === matchedShipmentTypeId,
+                        )?.code || "",
+                      destination:
+                        resolvedEnquiryDestination ||
+                        eq.destinationCountry ||
+                        "",
+                    },
+                  ]
+                : f.transportDetails || [],
           items: mappedItems.length > 0 ? mappedItems : f.items,
         }));
       } catch (err) {
@@ -650,10 +798,18 @@ export default function ContractFormPage({ editId, viewId }) {
     }
 
     setSaving(true);
-    const validItems = (form.items || []).filter(i => i.productId);
-    const validShipments = (form.shipments || []).filter(s => s.shipmentDate && parseFloat(s.quantity) > 0);
-    const totalQuantity = validItems.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-    const totalAmount = validItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+    const validItems = (form.items || []).filter((i) => i.productId);
+    const validShipments = (form.shipments || []).filter(
+      (s) => s.shipmentDate && parseFloat(s.quantity) > 0,
+    );
+    const totalQuantity = validItems.reduce(
+      (sum, item) => sum + (parseFloat(item.quantity) || 0),
+      0,
+    );
+    const totalAmount = validItems.reduce(
+      (sum, item) => sum + (parseFloat(item.amount) || 0),
+      0,
+    );
 
     const updatedPrintOverrides = { ...(form.printOverrides || {}) };
     validItems.forEach((item, idx) => {
@@ -687,7 +843,9 @@ export default function ContractFormPage({ editId, viewId }) {
       buyerId: Number(form.buyerId),
       sellerId: form.sellerId ? Number(form.sellerId) : null,
       brokerId: form.brokerId ? Number(form.brokerId) : null,
-      brokerSignatureRequired: Boolean(form.brokerId && form.brokerSignatureRequired),
+      brokerSignatureRequired: Boolean(
+        form.brokerId && form.brokerSignatureRequired,
+      ),
       currencyCode: form.currencyCode,
       bankDetails: form.bankDetails || null,
       shipmentTypeId: Number(form.shipmentTypeId),
@@ -700,15 +858,22 @@ export default function ContractFormPage({ editId, viewId }) {
       originTransportMode: form.originTransportMode || "sea",
       destinationTransportMode: form.destinationTransportMode || "sea",
       originLocationName: form.originLocationName || null,
+      originStationCode:
+        form.originTransportMode === "rail"
+          ? form.originStationCode || null
+          : null,
       destinationLocationName: form.destinationLocationName || null,
 
       // Legacy port fields: keep in sync for backward compat
-      portOfLoading: (form.originTransportMode === "sea" || !form.originTransportMode)
-        ? (form.originLocationName || null)
-        : null,
-      portOfDischarge: (form.destinationTransportMode === "sea" || !form.destinationTransportMode)
-        ? (form.destinationLocationName || null)
-        : null,
+      portOfLoading:
+        form.originTransportMode === "sea" || !form.originTransportMode
+          ? form.originLocationName || null
+          : null,
+      portOfDischarge:
+        form.destinationTransportMode === "sea" ||
+        !form.destinationTransportMode
+          ? form.destinationLocationName || null
+          : null,
       remarks: form.remarks || null,
       terms: form.terms || [],
       otherConditions: form.otherConditions || [],
@@ -725,42 +890,80 @@ export default function ContractFormPage({ editId, viewId }) {
       totalQuantity,
       totalAmount,
       status: asDraft ? "Draft" : "Active",
-      items: validItems.map(i => ({
+      items: validItems.map((i) => ({
         ...(i.id ? { id: Number(i.id) } : {}),
         productId: Number(i.productId),
-        origin: (i.origin || i.originCountry || form.originCountry || "").trim() || null,
-        quality: i.quality && String(i.quality).trim() ? String(i.quality).trim() : null,
+        origin:
+          (i.origin || i.originCountry || form.originCountry || "").trim() ||
+          null,
+        quality:
+          i.quality && String(i.quality).trim()
+            ? String(i.quality).trim()
+            : null,
         marking: i.marking || null,
         bagTypeId: Number(i.bagTypeId),
         packingTypeId: Number(i.packingTypeId),
-        bagSpecificationId: i.bagSpecificationId ? Number(i.bagSpecificationId) : null,
-        qtyPerCount: i.qtyPerCount !== "" && i.qtyPerCount !== null && i.qtyPerCount !== undefined ? parseFloat(i.qtyPerCount) : null,
+        bagSpecificationId: i.bagSpecificationId
+          ? Number(i.bagSpecificationId)
+          : null,
+        qtyPerCount:
+          i.qtyPerCount !== "" &&
+          i.qtyPerCount !== null &&
+          i.qtyPerCount !== undefined
+            ? parseFloat(i.qtyPerCount)
+            : null,
         containerType: i.containerType || "40 FT",
         quantity: parseFloat(i.quantity) || 0,
         unitPrice: parseFloat(i.unitPrice) || 0,
         amount: parseFloat(i.amount) || 0,
         remarks: i.remarks || null,
       })),
-      shipments: validShipments.map(s => ({
+      shipments: validShipments.map((s) => ({
         ...(s.id ? { id: Number(s.id) } : {}),
         shipmentNo: s.shipmentNo ? Number(s.shipmentNo) : undefined,
         shipmentDate: s.shipmentDate,
         quantity: parseFloat(s.quantity) || 0,
-        noOfContainers: s.noOfContainers !== "" && s.noOfContainers !== null && s.noOfContainers !== undefined ? Math.max(1, parseInt(s.noOfContainers, 10)) : 1,
-        ratePerMt: s.ratePerMt !== "" && s.ratePerMt !== null && s.ratePerMt !== undefined ? parseFloat(s.ratePerMt) : null,
-        purchaseRate: s.purchaseRate !== "" && s.purchaseRate !== null && s.purchaseRate !== undefined ? parseFloat(s.purchaseRate) : null,
-        forex: s.forex !== "" && s.forex !== null && s.forex !== undefined ? parseFloat(s.forex) : null,
-        freight: s.freight !== "" && s.freight !== null && s.freight !== undefined ? parseFloat(s.freight) : null,
+        noOfContainers:
+          s.noOfContainers !== "" &&
+          s.noOfContainers !== null &&
+          s.noOfContainers !== undefined
+            ? Math.max(1, parseInt(s.noOfContainers, 10))
+            : 1,
+        ratePerMt:
+          s.ratePerMt !== "" &&
+          s.ratePerMt !== null &&
+          s.ratePerMt !== undefined
+            ? parseFloat(s.ratePerMt)
+            : null,
+        purchaseRate:
+          s.purchaseRate !== "" &&
+          s.purchaseRate !== null &&
+          s.purchaseRate !== undefined
+            ? parseFloat(s.purchaseRate)
+            : null,
+        forex:
+          s.forex !== "" && s.forex !== null && s.forex !== undefined
+            ? parseFloat(s.forex)
+            : null,
+        freight:
+          s.freight !== "" && s.freight !== null && s.freight !== undefined
+            ? parseFloat(s.freight)
+            : null,
         remarks: s.remarks || null,
       })),
-      documents: (form.documents || []).map(d => ({
+      documents: (form.documents || []).map((d) => ({
         ...(d.id ? { id: Number(d.id) } : {}),
         tradeDocumentId: Number(d.tradeDocumentId),
         isMandatory: !!d.isMandatory,
         remarks: d.remarks || null,
       })),
       transportDetails: (form.transportDetails || [])
-        .filter(r => (r.origin && r.origin.trim()) || (r.incoterm && r.incoterm.trim()) || (r.destination && r.destination.trim()))
+        .filter(
+          (r) =>
+            (r.origin && r.origin.trim()) ||
+            (r.incoterm && r.incoterm.trim()) ||
+            (r.destination && r.destination.trim()),
+        )
         .map((r, i) => ({
           sequence: i + 1,
           origin: (r.origin || "").trim(),
@@ -769,7 +972,6 @@ export default function ContractFormPage({ editId, viewId }) {
         })),
       printOverrides: updatedPrintOverrides,
     };
-
 
     try {
       if (isEdit) {
@@ -802,9 +1004,9 @@ export default function ContractFormPage({ editId, viewId }) {
       } else if (err.message) {
         serverMsg = err.message;
       }
-      setErrors(prev => ({
+      setErrors((prev) => ({
         ...prev,
-        apiError: serverMsg
+        apiError: serverMsg,
       }));
       setPageError(serverMsg);
     } finally {
@@ -814,8 +1016,14 @@ export default function ContractFormPage({ editId, viewId }) {
 
   const hasErrors = Object.keys(errors).length > 0;
   const productItems = form.items || [];
-  const totalProductQty = productItems.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-  const totalShipmentQty = (form.shipments || []).reduce((sum, s) => sum + (parseFloat(s.quantity) || 0), 0);
+  const totalProductQty = productItems.reduce(
+    (sum, item) => sum + (parseFloat(item.quantity) || 0),
+    0,
+  );
+  const totalShipmentQty = (form.shipments || []).reduce(
+    (sum, s) => sum + (parseFloat(s.quantity) || 0),
+    0,
+  );
   const isRailFreight = getContractTransportMode(form) === "RAIL";
   const hasDivisibilityError = isRailFreight
     ? false
@@ -823,11 +1031,16 @@ export default function ContractFormPage({ editId, viewId }) {
         (item) =>
           parseFloat(item.quantity) > 0 &&
           parseFloat(item.qtyPerCount) > 0 &&
-          !isDivisible(item.quantity, item.qtyPerCount)
+          !isDivisible(item.quantity, item.qtyPerCount),
       );
   const isTotalMismatched =
     totalProductQty > 0 && Math.abs(totalShipmentQty - totalProductQty) > 0.001;
-  const isFormBlocked = loadingContract || mastersLoading || saving || isTotalMismatched || hasDivisibilityError;
+  const isFormBlocked =
+    loadingContract ||
+    mastersLoading ||
+    saving ||
+    isTotalMismatched ||
+    hasDivisibilityError;
   const numberOfShipments = Math.max(1, parseInt(form.numShipments, 10) || 1);
 
   return (
@@ -845,7 +1058,11 @@ export default function ContractFormPage({ editId, viewId }) {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base font-bold text-gray-900">
-                  {isView ? "View Contract" : isEdit ? "Edit Sales Contract" : "New Sales Contract"}
+                  {isView
+                    ? "View Contract"
+                    : isEdit
+                      ? "Edit Sales Contract"
+                      : "New Sales Contract"}
                 </h1>
                 {form.contractNumber && (
                   <span className="font-mono text-xs font-semibold text-[#007aff] bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100">
@@ -860,7 +1077,9 @@ export default function ContractFormPage({ editId, viewId }) {
                 )}
               </div>
               <p className="text-[11px] text-gray-400">
-                {isView ? "Review contract specifications and terms" : "Fill in contract specifications, terms, and shipment schedule"}
+                {isView
+                  ? "Review contract specifications and terms"
+                  : "Fill in contract specifications, terms, and shipment schedule"}
               </p>
             </div>
           </div>
@@ -887,13 +1106,18 @@ export default function ContractFormPage({ editId, viewId }) {
                 disabled={isFormBlocked}
                 className="px-5 py-2 text-xs font-semibold text-white bg-[#007aff] rounded-xl hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 shadow-sm shadow-blue-500/20 cursor-pointer"
               >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
                 {isEdit ? "Update" : "Save"}
               </button>
             </div>
           )}
         </div>
-      </div>{/* end sticky header wrapper */}
+      </div>
+      {/* end sticky header wrapper */}
 
       <div className="px-6 md:px-8 space-y-5">
         {/* Validation Summary */}
@@ -901,11 +1125,17 @@ export default function ContractFormPage({ editId, viewId }) {
           <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-xl">
             <AlertCircle className="h-4 w-4 text-red-500 mt-0.5 flex-shrink-0" />
             <div>
-              <p className="text-xs font-bold text-red-700">Please fix the following errors before saving:</p>
+              <p className="text-xs font-bold text-red-700">
+                Please fix the following errors before saving:
+              </p>
               <ul className="mt-1 space-y-0.5">
                 {Object.entries(errors).map(([key, msg], i) => (
                   <li key={i} className="text-[11px] text-red-600">
-                    {key === "activation" || key === "apiError" ? <pre className="font-sans whitespace-pre-wrap">{msg}</pre> : `• ${msg}`}
+                    {key === "activation" || key === "apiError" ? (
+                      <pre className="font-sans whitespace-pre-wrap">{msg}</pre>
+                    ) : (
+                      `• ${msg}`
+                    )}
                   </li>
                 ))}
               </ul>
@@ -920,13 +1150,33 @@ export default function ContractFormPage({ editId, viewId }) {
           errors={errors}
           masters={masters}
           isView={isView}
-          contractNumberPreview={isAutoNumber ? contractNumberPreview : undefined}
+          contractNumberPreview={
+            isAutoNumber ? contractNumberPreview : undefined
+          }
           isLoadingContractNumber={isLoadingContractNumber}
           onContractDateChange={handleContractDateChange}
         />
-        <PartySection form={form} setForm={setForm} errors={errors} masters={masters} isView={isView} />
-        <ItemsTable form={form} setForm={setForm} errors={errors} masters={masters} isView={isView} />
-        <CommercialSection form={form} setForm={setForm} errors={errors} masters={masters} isView={isView} />
+        <PartySection
+          form={form}
+          setForm={setForm}
+          errors={errors}
+          masters={masters}
+          isView={isView}
+        />
+        <ItemsTable
+          form={form}
+          setForm={setForm}
+          errors={errors}
+          masters={masters}
+          isView={isView}
+        />
+        <CommercialSection
+          form={form}
+          setForm={setForm}
+          errors={errors}
+          masters={masters}
+          isView={isView}
+        />
         <ShipmentTable
           form={form}
           setForm={setForm}
@@ -954,7 +1204,13 @@ export default function ContractFormPage({ editId, viewId }) {
             }
           />
         )}
-        <DocumentSection form={form} setForm={setForm} masters={masters} isView={isView} uploadedDocIds={uploadedDocIds} />
+        <DocumentSection
+          form={form}
+          setForm={setForm}
+          masters={masters}
+          isView={isView}
+          uploadedDocIds={uploadedDocIds}
+        />
         {isView && (
           <InternationalBankDetailsSection
             value={form.bankDetails}
@@ -967,9 +1223,18 @@ export default function ContractFormPage({ editId, viewId }) {
         <RemarksSection form={form} setForm={setForm} isView={isView} />
         <TermsSection form={form} setForm={setForm} isView={isView} />
         <OtherConditionsSection form={form} setForm={setForm} isView={isView} />
-        <DisputeResolutionSection form={form} setForm={setForm} isView={isView} />
+        <DisputeResolutionSection
+          form={form}
+          setForm={setForm}
+          isView={isView}
+        />
         <ForceMajeureSection form={form} setForm={setForm} isView={isView} />
-        <ContractAcceptanceSection form={form} setForm={setForm} isView={isView} masters={masters} />
+        <ContractAcceptanceSection
+          form={form}
+          setForm={setForm}
+          isView={isView}
+          masters={masters}
+        />
 
         {/* Bottom Action Bar */}
         {!isView && (
@@ -994,13 +1259,18 @@ export default function ContractFormPage({ editId, viewId }) {
                 disabled={isFormBlocked}
                 className="cursor-pointer px-4 py-1.5 text-xs font-semibold text-white bg-[#007aff] rounded-xl hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 shadow-sm shadow-blue-500/20 cursor-pointer"
               >
-                {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                {saving ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Save className="h-3 w-3" />
+                )}
                 {isEdit ? "Update" : "Save & Activate"}
               </button>
             </div>
           </div>
         )}
-      </div>{/* end content wrapper */}
+      </div>
+      {/* end content wrapper */}
     </div>
   );
 }

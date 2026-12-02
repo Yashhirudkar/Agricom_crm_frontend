@@ -12,6 +12,41 @@ export const portsApi = {
     return res.data;
   },
 
+  createDestinationLocation: async (data) => {
+    const res = await axiosClient.post(
+      "/masters/countries/destination-locations",
+      data,
+    );
+    return res.data;
+  },
+
+  getRailwayStations: async (countryName) => {
+    const res = await axiosClient.get("/masters/countries/railway-stations", {
+      params: { countryName },
+    });
+    return res.data;
+  },
+
+  createRailwayStation: async (data) => {
+    const res = await axiosClient.post(
+      "/masters/countries/railway-stations",
+      data,
+    );
+    return res.data;
+  },
+
+  getContractTransportLocations: async (countryName, transportMode) => {
+    const res = await axiosClient.get("/masters/countries/contract-transport-locations", {
+      params: { countryName, transportMode },
+    });
+    return res.data;
+  },
+
+  createContractTransportLocation: async (data) => {
+    const res = await axiosClient.post("/masters/countries/contract-transport-locations", data);
+    return res.data;
+  },
+
   getPortById: async (id) => {
     const res = await axiosClient.get(`/masters/ports/${id}`);
     return res.data;
@@ -38,12 +73,17 @@ export const portsApi = {
   },
 
   addShippingLineToPort: async (portId, data) => {
-    const res = await axiosClient.post(`/masters/ports/${portId}/shipping-lines`, data);
+    const res = await axiosClient.post(
+      `/masters/ports/${portId}/shipping-lines`,
+      data,
+    );
     return res.data;
   },
 
   removeShippingLineFromPort: async (portId, lineId) => {
-    const res = await axiosClient.delete(`/masters/ports/${portId}/shipping-lines/${lineId}`);
+    const res = await axiosClient.delete(
+      `/masters/ports/${portId}/shipping-lines/${lineId}`,
+    );
     return res.data;
   },
 
@@ -54,7 +94,9 @@ export const portsApi = {
       });
       return res.data;
     }
-    const res = await axiosClient.post("/masters/ports/import", { rows: payload });
+    const res = await axiosClient.post("/masters/ports/import", {
+      rows: payload,
+    });
     return res.data;
   },
 
