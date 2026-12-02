@@ -46,6 +46,12 @@ import QuotationActivityCard from "@/modules/follow-ups/components/QuotationActi
 import QuotationPreviewDrawer from "@/modules/follow-ups/components/QuotationPreviewDrawer";
 import EnquiryActivityCard from "./EnquiryActivityCard";
 import { enquiriesApi } from "@/modules/enquiries/services/enquiriesApi";
+import {
+  formatEnquiryFreight,
+  formatShipmentTypeDisplay,
+  formatShipmentUnits,
+  getShipmentUnitFieldsConfig,
+} from "@/utils/freightFormatters";
 
 const getInitials = (name) => {
   if (!name) return "??";
@@ -100,6 +106,7 @@ function PartnerFollowUpDrawer({
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
   const [previewQuotationId, setPreviewQuotationId] = useState(null);
   const [isPreviewDrawerOpen, setIsPreviewDrawerOpen] = useState(false);
+  const [freightErrors, setFreightErrors] = useState({});
 
   const handleOpenQuotationPreview = (target) => {
     const id = typeof target === "object" ? target?.id : target;
@@ -171,6 +178,7 @@ function PartnerFollowUpDrawer({
     handleSubmit,
     reset,
     watch,
+    setValue,
   } = useForm({
     defaultValues: {
       followupDate: new Date().toISOString().split("T")[0],
@@ -180,11 +188,27 @@ function PartnerFollowUpDrawer({
       nextFollowupDate: "",
       status: "Pending",
       priority: "Medium",
+      freightAmount: "",
+      containerCount: "",
+      truckCount: "",
+      wagonCount: "",
+      vesselCount: "",
     },
   });
 
   const selectedNextDate = watch("nextFollowupDate");
   const currentWatchStatus = watch("status");
+  const isConfirmedEnquirySelected = isEnquiry && currentWatchStatus === "Confirmed";
+  const resolvedFreightCurrency = String(
+    enquiryData?.bidCurrency || enquiryData?.freightCurrency || "USD"
+  )
+    .trim()
+    .toUpperCase();
+  const shipmentUnitFields = useMemo(
+    () => getShipmentUnitFieldsConfig(enquiryData?.shipmentType),
+    [enquiryData?.shipmentType]
+  );
+  const shipmentTypeLabel = formatShipmentTypeDisplay(enquiryData?.shipmentType);
   const lastFollowUp = followUps.length > 0 ? followUps[followUps.length - 1] : null;
   const isAlreadyClosed = isEnquiry
     ? String(enquiryData?.status || "").toUpperCase() === "CLOSED"
@@ -214,6 +238,7 @@ function PartnerFollowUpDrawer({
   useEffect(() => {
     if (isOpen && (partner || enquiryId)) {
       setEditingId(null);
+      setFreightErrors({});
       isNearBottomRef.current = true;
       reset({
         followupDate: new Date().toISOString().split("T")[0],
@@ -223,6 +248,11 @@ function PartnerFollowUpDrawer({
         nextFollowupDate: "",
         status: "Pending",
         priority: "Medium",
+        freightAmount: "",
+        containerCount: "",
+        truckCount: "",
+        wagonCount: "",
+        vesselCount: "",
       });
 
       if (isEnquiry) {
@@ -232,6 +262,12 @@ function PartnerFollowUpDrawer({
       }
     }
   }, [isOpen, partner, enquiryId, isEnquiry, reset]);
+
+  useEffect(() => {
+    if (!isConfirmedEnquirySelected) {
+      setFreightErrors({});
+    }
+  }, [isConfirmedEnquirySelected]);
 
   useEffect(() => {
     const handleQuotationChanged = () => {
@@ -266,6 +302,23 @@ function PartnerFollowUpDrawer({
     try {
       const data = await enquiriesApi.getOne(enquiryId);
       setEnquiryData(data);
+      if (data) {
+        if (data.freightAmount != null && data.freightAmount !== "") {
+          setValue("freightAmount", String(parseFloat(String(data.freightAmount))));
+        }
+        if (data.containerCount != null) {
+          setValue("containerCount", String(data.containerCount));
+        }
+        if (data.truckCount != null) {
+          setValue("truckCount", String(data.truckCount));
+        }
+        if (data.wagonCount != null) {
+          setValue("wagonCount", String(data.wagonCount));
+        }
+        if (data.vesselCount != null) {
+          setValue("vesselCount", String(data.vesselCount));
+        }
+      }
     } catch (err) {
       console.error("Failed to fetch enquiry details", err);
     }
@@ -275,8 +328,10 @@ function PartnerFollowUpDrawer({
     if (!enquiryId) return;
     if (showLoading) setIsLoading(true);
     try {
-      fetchEnquiryDetails();
-      const data = await enquiriesApi.getActivity(enquiryId, { limit: 50 });
+      const [, data] = await Promise.all([
+        fetchEnquiryDetails(),
+        enquiriesApi.getActivity(enquiryId, { limit: 50 }),
+      ]);
       const items = Array.isArray(data) ? data : data?.data ?? [];
       setActivities(items);
       setHasMoreOlder(items.length >= 50);
@@ -357,8 +412,24 @@ function PartnerFollowUpDrawer({
     }
   };
 
+  const getEnquiryFreightFormDefaults = () => ({
+    freightAmount:
+      enquiryData?.freightAmount != null && enquiryData?.freightAmount !== ""
+        ? String(parseFloat(String(enquiryData.freightAmount)))
+        : "",
+    containerCount:
+      enquiryData?.containerCount != null ? String(enquiryData.containerCount) : "",
+    truckCount:
+      enquiryData?.truckCount != null ? String(enquiryData.truckCount) : "",
+    wagonCount:
+      enquiryData?.wagonCount != null ? String(enquiryData.wagonCount) : "",
+    vesselCount:
+      enquiryData?.vesselCount != null ? String(enquiryData.vesselCount) : "",
+  });
+
   const handleEdit = (item) => {
     setEditingId(item.id);
+    setFreightErrors({});
     reset({
       followupDate: item.followupDate
         ? new Date(item.followupDate).toISOString().split("T")[0]
@@ -373,11 +444,13 @@ function PartnerFollowUpDrawer({
         : "",
       status: item.status || item.metadata?.status || "Pending",
       priority: item.priority || "Medium",
+      ...getEnquiryFreightFormDefaults(),
     });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
+    setFreightErrors({});
     reset({
       followupDate: new Date().toISOString().split("T")[0],
       communicationType: "Call",
@@ -386,14 +459,43 @@ function PartnerFollowUpDrawer({
       nextFollowupDate: "",
       status: "Pending",
       priority: "Medium",
+      ...getEnquiryFreightFormDefaults(),
     });
   };
 
   const onSubmit = async (data) => {
+    const isConfirmingEnquiry = isEnquiry && data.status === "Confirmed";
+
     if (data.status === "Closed") {
       if (!data.closureReason) {
         return;
       }
+    } else if (isConfirmingEnquiry) {
+      const nextFreightErrors = {};
+      const rawFreight = String(data.freightAmount ?? "").trim();
+      const parsedFreight = Number(rawFreight);
+      if (!rawFreight || !Number.isFinite(parsedFreight) || parsedFreight <= 0) {
+        nextFreightErrors.freightAmount = "Freight Amount is required and must be greater than 0";
+      }
+
+      for (const field of shipmentUnitFields) {
+        const rawUnit = String(data[field.name] ?? "").trim();
+        const parsedUnit = Number(rawUnit);
+        if (
+          !rawUnit ||
+          !/^\d+$/.test(rawUnit) ||
+          !Number.isInteger(parsedUnit) ||
+          parsedUnit <= 0
+        ) {
+          nextFreightErrors[field.name] = `${field.label} is required`;
+        }
+      }
+
+      if (Object.keys(nextFreightErrors).length > 0) {
+        setFreightErrors(nextFreightErrors);
+        return;
+      }
+      setFreightErrors({});
     } else if (!editingId && !data.buyerRemark?.trim() && !data.ourResponse?.trim()) {
       return;
     }
@@ -406,6 +508,36 @@ function PartnerFollowUpDrawer({
           ? new Date(data.nextFollowupDate).toISOString()
           : null,
       };
+
+      delete payload.freightAmount;
+      delete payload.freightCurrency;
+      delete payload.containerCount;
+      delete payload.truckCount;
+      delete payload.wagonCount;
+      delete payload.vesselCount;
+
+      if (isConfirmingEnquiry) {
+        payload.freightAmount = Number(data.freightAmount);
+        payload.freightCurrency = resolvedFreightCurrency;
+        for (const field of shipmentUnitFields) {
+          payload[field.name] = parseInt(String(data[field.name]), 10);
+        }
+        if (!payload.ourResponse?.trim() && !payload.buyerRemark?.trim()) {
+          const freightText = formatEnquiryFreight(
+            payload.freightAmount,
+            payload.freightCurrency
+          );
+          const unitsText = formatShipmentUnits({
+            shipmentType: enquiryData?.shipmentType,
+            ...payload,
+          });
+          payload.ourResponse =
+            unitsText && unitsText !== "—"
+              ? `Confirmed — Freight: ${freightText}, ${unitsText}`
+              : `Confirmed — Freight: ${freightText}`;
+        }
+      }
+
       if (data.status === "Closed" && !payload.ourResponse?.trim()) {
         payload.ourResponse = payload.closureRemark || ("Closed: " + payload.closureReason);
       }
@@ -862,18 +994,20 @@ function PartnerFollowUpDrawer({
                       </select>
                     </div>
 
-                    {/* + Create Quotation Button */}
-                    <HasPermission permission="quotation:create">
-                      <button
-                        type="button"
-                        onClick={() => setIsQuotationOpen(true)}
-                        className="flex items-center gap-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-bold text-xs px-3 py-1 rounded-full shadow-sm hover:shadow cursor-pointer transition-all shrink-0"
-                        title="Create Quotation for this partner"
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                        + Create Quotation
-                      </button>
-                    </HasPermission>
+                    {/* + Create Quotation Button (shown inline when not confirming enquiry) */}
+                    {!isConfirmedEnquirySelected && (
+                      <HasPermission permission="quotation:create">
+                        <button
+                          type="button"
+                          onClick={() => setIsQuotationOpen(true)}
+                          className="flex items-center gap-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-bold text-xs px-3 py-1 rounded-full shadow-sm hover:shadow cursor-pointer transition-all shrink-0"
+                          title="Create Quotation for this partner"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          + Create Quotation
+                        </button>
+                      </HasPermission>
+                    )}
 
                     <div className="relative flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100/80 border border-blue-100 rounded-full px-3 py-1 ml-auto cursor-pointer transition-colors select-none">
                       <span className="font-semibold text-blue-700 pointer-events-none">Next Follow-Up:</span>
@@ -900,6 +1034,128 @@ function PartnerFollowUpDrawer({
                       />
                     </div>
                   </div>
+
+                  {/* Freight Details Section (above Create Quotation button when Enquiry Status = Confirmed) */}
+                  {isConfirmedEnquirySelected && (
+                    <div className="space-y-2.5">
+                      <div className="bg-blue-50/40 border border-blue-200/80 rounded-2xl p-3 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold text-gray-800">Freight Details</h4>
+                          {shipmentTypeLabel && (
+                            <span className="text-[10px] font-bold text-blue-700 bg-blue-100/80 border border-blue-200/70 px-2 py-0.5 rounded-md">
+                              {shipmentTypeLabel}
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className={`grid grid-cols-1 gap-2.5 ${
+                            shipmentUnitFields.length >= 2
+                              ? "sm:grid-cols-3"
+                              : shipmentUnitFields.length === 1
+                              ? "sm:grid-cols-2"
+                              : ""
+                          }`}
+                        >
+                          {/* Freight Amount * with auto Currency prefix */}
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                              Freight Amount <span className="text-red-500">*</span>
+                            </label>
+                            <div
+                              className={`flex items-center bg-white border rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-blue-100 focus-within:border-blue-400 transition-all ${
+                                freightErrors.freightAmount ? "border-red-400" : "border-gray-200"
+                              }`}
+                            >
+                              <span className="px-2.5 py-2 bg-gray-100 border-r border-gray-200 text-xs font-bold text-gray-700 select-none shrink-0">
+                                {resolvedFreightCurrency}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                {...register("freightAmount", {
+                                  onChange: () => {
+                                    if (freightErrors.freightAmount) {
+                                      setFreightErrors((prev) => ({
+                                        ...prev,
+                                        freightAmount: undefined,
+                                      }));
+                                    }
+                                  },
+                                })}
+                                onKeyDown={(e) => {
+                                  if (["e", "E", "+", "-"].includes(e.key)) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                placeholder="Enter freight amount"
+                                className="w-full px-2.5 py-2 text-xs text-gray-800 bg-transparent outline-none"
+                              />
+                            </div>
+                            {freightErrors.freightAmount && (
+                              <p className="text-[10px] text-red-500 mt-0.5">
+                                {freightErrors.freightAmount}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Shipment-Type Based Unit Fields */}
+                          {shipmentUnitFields.map((field) => (
+                            <div key={field.name}>
+                              <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                                {field.label} <span className="text-red-500">*</span>
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                {...register(field.name, {
+                                  onChange: () => {
+                                    if (freightErrors[field.name]) {
+                                      setFreightErrors((prev) => ({
+                                        ...prev,
+                                        [field.name]: undefined,
+                                      }));
+                                    }
+                                  },
+                                })}
+                                onKeyDown={(e) => {
+                                  if (["e", "E", "+", "-", "."].includes(e.key)) {
+                                    e.preventDefault();
+                                  }
+                                }}
+                                placeholder={field.placeholder}
+                                className={`w-full px-2.5 py-2 text-xs text-gray-800 bg-white border rounded-xl outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all ${
+                                  freightErrors[field.name] ? "border-red-400" : "border-gray-200"
+                                }`}
+                              />
+                              {freightErrors[field.name] && (
+                                <p className="text-[10px] text-red-500 mt-0.5">
+                                  {freightErrors[field.name]}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* + Create Quotation Button directly below Freight Details */}
+                      <HasPermission permission="quotation:create">
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setIsQuotationOpen(true)}
+                            className="flex items-center gap-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-bold text-xs px-3 py-1.5 rounded-full shadow-sm hover:shadow cursor-pointer transition-all shrink-0"
+                            title="Create Quotation for this partner"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            + Create Quotation
+                          </button>
+                        </div>
+                      </HasPermission>
+                    </div>
+                  )}
 
                   {/* Smart Message Input Box */}
                   <div className="flex items-end gap-3">

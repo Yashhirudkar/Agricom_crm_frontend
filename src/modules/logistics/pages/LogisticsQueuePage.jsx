@@ -5,6 +5,7 @@ import { Truck, Search } from "lucide-react";
 import { toast } from "sonner";
 import { logisticsApi } from "../services/logisticsApi";
 import LogisticsQueueTable from "../components/LogisticsQueueTable";
+import FreightConfirmationTable from "../components/FreightConfirmationTable";
 import TransportDrawer from "../components/TransportDrawer";
 import ConfirmModal from "@/components/modals/ConfirmModal";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -26,6 +27,7 @@ import {
 } from "@/store/slices/notificationsSlice";
 import { shipmentsApi } from "@/modules/shipments/services/shipmentsApi";
 import { isFreightRequiredForShipment } from "@/modules/shipments/utils/freightRuleEngine";
+import { getSocketInstance } from "@/lib/socket";
 
 export default function LogisticsQueuePage() {
   const company = useSelector(selectActiveCompany);
@@ -68,6 +70,15 @@ export default function LogisticsQueuePage() {
     ) {
       return "Purchase Contracts";
     }
+    if (
+      t === "freight-confirmation" ||
+      t === "freight_confirmation" ||
+      t === "freight confirmation" ||
+      t === "confirmed-freight" ||
+      t === "confirmed freight"
+    ) {
+      return "Freight Confirmation";
+    }
     if (t === "closed") return "Closed";
     if (t === "hidden") return "Hidden";
     if (t === "active" || t === "active-queue") return "Active";
@@ -89,6 +100,8 @@ export default function LogisticsQueuePage() {
   const [loading, setLoading] = useState(false);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const [hasNewFreightConfirmation, setHasNewFreightConfirmation] =
+    useState(false);
 
   const pendingTransportEnquiryId = useSelector(
     selectPendingTransportEnquiryId
@@ -305,6 +318,42 @@ export default function LogisticsQueuePage() {
     [urlEnquiryId, urlLogisticsId, urlBusinessRef, urlSearch, urlShipmentId]
   );
 
+  // Fetch unread badge state for the Freight Confirmation tab
+  const refreshFreightUnreadStatus = useCallback(() => {
+    const storedCompanyId =
+      typeof window !== "undefined"
+        ? localStorage.getItem("activeCompanyId")
+        : null;
+    const hasReadyCompanyContext =
+      companyContextInitialized ||
+      Boolean(activeCompanyId) ||
+      Boolean(storedCompanyId);
+
+    if (
+      !isAuthenticated ||
+      !authInitialized ||
+      !hasReadyCompanyContext ||
+      isDirectShipmentWorkspace
+    ) {
+      return;
+    }
+
+    return logisticsApi
+      .getFreightConfirmationsUnreadStatus()
+      .then((res) => {
+        setHasNewFreightConfirmation(Boolean(res?.data?.hasNew));
+      })
+      .catch(() => {
+        // Keep existing badge state on transient network failure
+      });
+  }, [
+    isAuthenticated,
+    authInitialized,
+    companyContextInitialized,
+    activeCompanyId,
+    isDirectShipmentWorkspace,
+  ]);
+
   // Main data fetch - runs whenever any filter, page, or refreshKey changes
   useEffect(() => {
     let cancelled = false;
@@ -334,6 +383,25 @@ export default function LogisticsQueuePage() {
 
       setLoading(true);
       try {
+        if (statusFilter === "Freight Confirmation") {
+          const [res] = await Promise.all([
+            logisticsApi.getFreightConfirmations({
+              page,
+              limit: 10,
+              ...(debouncedSearch && { search: debouncedSearch }),
+            }),
+            logisticsApi.markFreightConfirmationsViewed().catch(() => null),
+          ]);
+          if (!cancelled) {
+            const list = res.data?.data || [];
+            setData(list);
+            setTotal(res.data?.total || 0);
+            setTotalPages(res.data?.totalPages || 1);
+            setHasNewFreightConfirmation(false);
+          }
+          return;
+        }
+
         const tabParam =
           statusFilter === "Purchase Contracts"
             ? "purchase-contracts"
@@ -551,6 +619,61 @@ export default function LogisticsQueuePage() {
     }
   }, [latestTransportUpdate, dispatch]);
 
+  // Sync Freight Confirmation unread indicator on load, tab switch, window focus, and real-time socket events
+  useEffect(() => {
+    if (statusFilter !== "Freight Confirmation") {
+      refreshFreightUnreadStatus();
+    }
+  }, [statusFilter, refreshKey, refreshFreightUnreadStatus]);
+
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      if (statusFilter !== "Freight Confirmation") {
+        refreshFreightUnreadStatus();
+      }
+    };
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        statusFilter !== "Freight Confirmation"
+      ) {
+        refreshFreightUnreadStatus();
+      }
+    };
+
+    window.addEventListener("focus", handleWindowFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [statusFilter, refreshFreightUnreadStatus]);
+
+  useEffect(() => {
+    const socket = getSocketInstance();
+    if (!socket) return;
+
+    const handleFreightConfirmationUpdated = (payload) => {
+      if (
+        payload?.companyId &&
+        activeCompanyId &&
+        Number(payload.companyId) !== Number(activeCompanyId)
+      ) {
+        return;
+      }
+      if (statusFilter === "Freight Confirmation") {
+        setRefreshKey((k) => k + 1);
+      } else {
+        setHasNewFreightConfirmation(true);
+      }
+    };
+
+    socket.on("freight-confirmation:updated", handleFreightConfirmationUpdated);
+    return () => {
+      socket.off("freight-confirmation:updated", handleFreightConfirmationUpdated);
+    };
+  }, [statusFilter, activeCompanyId]);
+
   const handleOpenDrawer = (enquiry) => {
     setSelectedEnquiry(enquiry);
     setDrawerOpen(true);
@@ -657,7 +780,7 @@ export default function LogisticsQueuePage() {
         {/* Top Filter & Search Toolbar */}
         <div className="px-4 sm:px-4 py-2.5 bg-gray-50/60 border-b border-gray-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
           {/* Left Side: Mode + Status Tabs */}
-          <div className="order-2 flex items-center gap-2.5 overflow-x-auto pb-1 xl:pb-0">
+          <div className="order-2 flex items-center gap-2.5 overflow-x-auto py-1.5 -my-1.5">
             {/* Mode Badge */}
             <div className="flex items-center bg-gray-100/90 p-1 rounded-xl border border-gray-200/60 shrink-0">
               <span className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-gray-900 shadow-2xs">
@@ -668,6 +791,7 @@ export default function LogisticsQueuePage() {
             {/* Status Filter Tabs */}
             <div className="flex items-center bg-gray-100/90 p-1 rounded-xl border border-gray-200/60 shrink-0 gap-1">
               {[
+                { id: "Freight Confirmation", label: "Freight Confirmation" },
                 { id: "Active", label: "Active Queue" },
                 { id: "Closed", label: "Closed" },
                 { id: "Hidden", label: "Hidden" },
@@ -675,23 +799,39 @@ export default function LogisticsQueuePage() {
               ].map((st) => {
                 const isSelected = statusFilter === st.id;
                 let activeClass = "bg-slate-800 text-white shadow-xs";
-                if (st.id === "Purchase Contracts") {
+                if (st.id === "Freight Confirmation") {
+                  activeClass = "bg-emerald-600 text-white shadow-xs";
+                } else if (st.id === "Purchase Contracts") {
                   activeClass = "bg-blue-600 text-white shadow-xs";
                 } else if (st.id === "Hidden") {
                   activeClass = "bg-amber-600 text-white shadow-xs";
                 }
 
+                const showFreightBadgeDot =
+                  st.id === "Freight Confirmation" && hasNewFreightConfirmation;
+
                 return (
                   <button
                     key={st.id}
                     type="button"
-                    onClick={() => setStatusFilter(st.id)}
-                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${isSelected
+                    onClick={() => {
+                      if (st.id === "Freight Confirmation") {
+                        setHasNewFreightConfirmation(false);
+                      }
+                      setStatusFilter(st.id);
+                    }}
+                    className={`relative px-3.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${isSelected
                       ? activeClass
                       : "text-gray-600 hover:text-gray-900 hover:bg-white/70"
                       }`}
                   >
                     {st.label}
+                    {showFreightBadgeDot && (
+                      <span
+                        aria-label="New freight confirmations available"
+                        className="pointer-events-none absolute -top-1 -right-1 z-10 h-[9px] w-[9px] rounded-full bg-green-500 ring-[1.5px] ring-white animate-freight-dot-glow"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -726,16 +866,24 @@ export default function LogisticsQueuePage() {
 
         {/* Responsive Table Wrapper */}
         <div className="w-full overflow-x-auto">
-          <LogisticsQueueTable
-            data={data}
-            mode={mode}
-            loading={loading}
-            onManage={handleOpenDrawer}
-            onToggleHidden={handleToggleHidden}
-            hiddenOnly={statusFilter === "Hidden"}
-            isPurchaseContractsTab={statusFilter === "Purchase Contracts"}
-            highlightedRowId={highlightedRowId}
-          />
+          {statusFilter === "Freight Confirmation" ? (
+            <FreightConfirmationTable
+              data={data}
+              loading={loading}
+              highlightedRowId={highlightedRowId}
+            />
+          ) : (
+            <LogisticsQueueTable
+              data={data}
+              mode={mode}
+              loading={loading}
+              onManage={handleOpenDrawer}
+              onToggleHidden={handleToggleHidden}
+              hiddenOnly={statusFilter === "Hidden"}
+              isPurchaseContractsTab={statusFilter === "Purchase Contracts"}
+              highlightedRowId={highlightedRowId}
+            />
+          )}
         </div>
 
         {/* Footer Pagination */}

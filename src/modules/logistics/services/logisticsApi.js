@@ -2,6 +2,12 @@ import axiosClient from "@/lib/axios";
 
 export const logisticsApi = {
   getAll: (params) => axiosClient.get("/logistics", { params }),
+  getFreightConfirmations: (params) =>
+    axiosClient.get("/logistics/freight-confirmations", { params }),
+  getFreightConfirmationsUnreadStatus: () =>
+    axiosClient.get("/logistics/freight-confirmations/unread-status"),
+  markFreightConfirmationsViewed: () =>
+    axiosClient.patch("/logistics/freight-confirmations/mark-viewed"),
   hideEnquiry: (enquiryId) => axiosClient.post(`/logistics/enquiry/${enquiryId}/hide`),
   unhideEnquiry: (enquiryId) => axiosClient.delete(`/logistics/enquiry/${enquiryId}/hide`),
   getAllFreightQuotes: (params) => axiosClient.get("/logistics/quotes", { params }),
