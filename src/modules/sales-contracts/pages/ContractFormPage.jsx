@@ -16,9 +16,9 @@ import {
 } from "../utils/dateUtils";
 import { cleanNumberValue, formatNumberDisplay } from "../utils/formatUtils";
 import {
-  fromCentiUnits,
+  fromMilliUnits,
   resolveInitialShipmentSchedule,
-  toCentiUnits,
+  toMilliUnits,
 } from "../utils/scheduleUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
 import HeaderSection from "../components/HeaderSection";
@@ -96,7 +96,7 @@ const defaultForm = () => ({
 
 function normalizeQtyField(val) {
   const cleaned = cleanNumberValue(val);
-  return cleaned === "" ? "" : fromCentiUnits(toCentiUnits(cleaned));
+  return cleaned === "" ? "" : fromMilliUnits(toMilliUnits(cleaned));
 }
 
 function getEnquiryDestination(enquiry, savedDestinations = []) {
@@ -174,16 +174,16 @@ function validate(form, isAutoNumber, bankValidation = {}) {
     });
     if (itemErrors.length > 0) e.items = itemErrors.join(" · ");
   }
-  const totalProductCents = (form.items || []).reduce(
-    (sum, item) => sum + toCentiUnits(item.quantity),
+  const totalProductMillis = (form.items || []).reduce(
+    (sum, item) => sum + toMilliUnits(item.quantity),
     0,
   );
-  const totalShipmentCents = (form.shipments || []).reduce(
-    (sum, s) => sum + toCentiUnits(s.quantity),
+  const totalShipmentMillis = (form.shipments || []).reduce(
+    (sum, s) => sum + toMilliUnits(s.quantity),
     0,
   );
-  const totalProductQty = fromCentiUnits(totalProductCents);
-  const totalShipmentQty = fromCentiUnits(totalShipmentCents);
+  const totalProductQty = fromMilliUnits(totalProductMillis);
+  const totalShipmentQty = fromMilliUnits(totalShipmentMillis);
 
   const shipmentCount = parseInt(form.numShipments, 10);
 
@@ -210,10 +210,10 @@ function validate(form, isAutoNumber, bankValidation = {}) {
     } else if (missingDate) {
       e.shipments = "Shipment date is required for all shipments";
     } else if (
-      totalProductCents > 0 &&
-      totalShipmentCents !== totalProductCents
+      totalProductMillis > 0 &&
+      totalShipmentMillis !== totalProductMillis
     ) {
-      e.shipments = `Shipment Quantity Total (${formatNumberDisplay(totalShipmentQty, 2, 2)} MT) does not match Product Quantity (${formatNumberDisplay(totalProductQty, 2, 2)} MT).`;
+      e.shipments = `Shipment Quantity Total (${formatNumberDisplay(totalShipmentQty, 3, 2)} MT) does not match Product Quantity (${formatNumberDisplay(totalProductQty, 3, 2)} MT).`;
     }
   }
 
@@ -722,7 +722,7 @@ export default function ContractFormPage({ editId, viewId }) {
               if (foundPt) matchedPackingTypeId = foundPt.id;
             }
 
-            const itemQty = fromCentiUnits(toCentiUnits(item.quantity));
+            const itemQty = fromMilliUnits(toMilliUnits(item.quantity));
             const itemRate = parseFloat(item.targetPrice) || 0;
             const itemAmount = parseFloat((itemQty * itemRate).toFixed(2));
 
@@ -962,10 +962,10 @@ export default function ContractFormPage({ editId, viewId }) {
     setSaving(true);
     const validItems = (form.items || []).filter((i) => i.productId);
     const validShipments = (form.shipments || []).filter(
-      (s) => s.shipmentDate && toCentiUnits(s.quantity) > 0,
+      (s) => s.shipmentDate && toMilliUnits(s.quantity) > 0,
     );
-    const totalQuantity = fromCentiUnits(
-      validItems.reduce((sum, item) => sum + toCentiUnits(item.quantity), 0),
+    const totalQuantity = fromMilliUnits(
+      validItems.reduce((sum, item) => sum + toMilliUnits(item.quantity), 0),
     );
     const totalAmount = validItems.reduce(
       (sum, item) => sum + (parseFloat(item.amount) || 0),
@@ -1076,10 +1076,10 @@ export default function ContractFormPage({ editId, viewId }) {
           i.qtyPerCount !== "" &&
           i.qtyPerCount !== null &&
           i.qtyPerCount !== undefined
-            ? fromCentiUnits(toCentiUnits(i.qtyPerCount))
+            ? fromMilliUnits(toMilliUnits(i.qtyPerCount))
             : null,
         containerType: i.containerType || "40 FT",
-        quantity: fromCentiUnits(toCentiUnits(i.quantity)),
+        quantity: fromMilliUnits(toMilliUnits(i.quantity)),
         unitPrice: parseFloat(i.unitPrice) || 0,
         amount: parseFloat(i.amount) || 0,
         remarks: i.remarks || null,
@@ -1088,7 +1088,7 @@ export default function ContractFormPage({ editId, viewId }) {
         ...(s.id ? { id: Number(s.id) } : {}),
         shipmentNo: s.shipmentNo ? Number(s.shipmentNo) : undefined,
         shipmentDate: s.shipmentDate,
-        quantity: fromCentiUnits(toCentiUnits(s.quantity)),
+        quantity: fromMilliUnits(toMilliUnits(s.quantity)),
         noOfContainers:
           s.noOfContainers !== "" &&
           s.noOfContainers !== null &&
@@ -1182,17 +1182,17 @@ export default function ContractFormPage({ editId, viewId }) {
 
   const hasErrors = Object.keys(errors).length > 0;
   const productItems = form.items || [];
-  const totalProductCents = productItems.reduce(
-    (sum, item) => sum + toCentiUnits(item.quantity),
+  const totalProductMillis = productItems.reduce(
+    (sum, item) => sum + toMilliUnits(item.quantity),
     0,
   );
-  const totalShipmentCents = (form.shipments || []).reduce(
-    (sum, s) => sum + toCentiUnits(s.quantity),
+  const totalShipmentMillis = (form.shipments || []).reduce(
+    (sum, s) => sum + toMilliUnits(s.quantity),
     0,
   );
-  const totalProductQty = fromCentiUnits(totalProductCents);
+  const totalProductQty = fromMilliUnits(totalProductMillis);
   const isTotalMismatched =
-    totalProductCents > 0 && totalShipmentCents !== totalProductCents;
+    totalProductMillis > 0 && totalShipmentMillis !== totalProductMillis;
   const isFormBlocked =
     loadingContract ||
     mastersLoading ||

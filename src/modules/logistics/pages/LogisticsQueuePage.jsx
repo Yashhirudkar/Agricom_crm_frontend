@@ -81,7 +81,15 @@ export default function LogisticsQueuePage() {
     }
     if (t === "closed") return "Closed";
     if (t === "hidden") return "Hidden";
-    if (t === "active" || t === "active-queue") return "Active";
+    if (
+      t === "active" ||
+      t === "active-queue" ||
+      t === "enquiry-freight" ||
+      t === "enquiry_freight" ||
+      t === "enquiry freight"
+    ) {
+      return "Active";
+    }
     return null;
   };
 
@@ -792,7 +800,7 @@ export default function LogisticsQueuePage() {
             <div className="flex items-center bg-gray-100/90 p-1 rounded-xl border border-gray-200/60 shrink-0 gap-1">
               {[
                 { id: "Freight Confirmation", label: "Freight Confirmation" },
-                { id: "Active", label: "Active Queue" },
+                { id: "Active", label: "Enquiry Freight" },
                 { id: "Closed", label: "Closed" },
                 { id: "Hidden", label: "Hidden" },
                 { id: "Purchase Contracts", label: "Purchase Contracts" },

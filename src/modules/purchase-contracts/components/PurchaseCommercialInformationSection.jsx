@@ -8,9 +8,9 @@ import { formatDateOnly } from "../utils/dateUtils";
 import { evaluateFreightRequired } from "@/modules/shipments/utils/freightRuleEngine";
 import { getContractTransportMode } from "@/modules/sales-contracts/utils/quantityUtils";
 import {
-  fromCentiUnits,
+  fromMilliUnits,
   getAllowedPurchaseQuantities,
-  toCentiUnits,
+  toMilliUnits,
 } from "@/modules/sales-contracts/utils/scheduleUtils";
 
 export default function PurchaseCommercialInformationSection({
@@ -39,8 +39,8 @@ export default function PurchaseCommercialInformationSection({
     Number(scShipments.find((s) => Number(s.quantity) > 0)?.quantity) ||
     0;
 
-  const scTotalQty = fromCentiUnits(
-    toCentiUnits(
+  const scTotalQty = fromMilliUnits(
+    toMilliUnits(
       Number(contract?.salesContract?.totalQuantity) ||
         scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
         scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
@@ -51,13 +51,13 @@ export default function PurchaseCommercialInformationSection({
   const activePcs = contract?.activePurchaseContracts || [];
   const otherAllocated =
     activePcs.length > 0
-      ? fromCentiUnits(
+      ? fromMilliUnits(
           activePcs
             .filter((p) => Number(p.id) !== Number(contract?.id))
-            .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+            .reduce((sum, p) => sum + toMilliUnits(p.quantity), 0),
         )
-      : fromCentiUnits(
-          toCentiUnits(
+      : fromMilliUnits(
+          toMilliUnits(
             summary?.allocationSummary?.alreadyAllocatedQty ??
               contract?.allocationSummary?.alreadyAllocatedQty ??
               0,
@@ -66,18 +66,18 @@ export default function PurchaseCommercialInformationSection({
 
   const precedingAllocated =
     activePcs.length > 0
-      ? fromCentiUnits(
+      ? fromMilliUnits(
           activePcs
             .filter((p) =>
               contract?.id != null ? Number(p.id) < Number(contract.id) : true,
             )
-            .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+            .reduce((sum, p) => sum + toMilliUnits(p.quantity), 0),
         )
       : otherAllocated;
 
   const maxAllowedForThisPc = Math.max(
     0,
-    fromCentiUnits(toCentiUnits(scTotalQty) - toCentiUnits(otherAllocated)),
+    fromMilliUnits(toMilliUnits(scTotalQty) - toMilliUnits(otherAllocated)),
   );
 
   const allowedQuantities = isRailFreight
@@ -326,7 +326,7 @@ export default function PurchaseCommercialInformationSection({
               <>
                 <input
                   type="number"
-                  step="0.01"
+                  step="0.001"
                   min={!isManual && !isRailFreight && allowedQuantities.length > 0 ? allowedQuantities[0] : undefined}
                   max={!isManual && maxAllowedForThisPc > 0 ? maxAllowedForThisPc : undefined}
                   value={form.quantity ?? ""}

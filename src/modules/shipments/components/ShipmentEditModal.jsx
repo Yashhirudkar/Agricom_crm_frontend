@@ -242,8 +242,8 @@ export default function ShipmentEditModal({ shipment, isOpen, onClose, onSaveSuc
               <label className={labelCls}>Quantity (MT) <span className="text-red-500">*</span></label>
               <input
                 type="number"
-                step="0.01"
-                min={0.01}
+                step="0.001"
+                min={0.001}
                 placeholder="0.00"
                 value={form.quantity}
                 onChange={(e) => handleInputChange("quantity", e.target.value)}

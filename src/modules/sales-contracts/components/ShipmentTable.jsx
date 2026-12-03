@@ -5,12 +5,12 @@ import { getShipmentReferencePreview } from "../utils/shipmentReference";
 import {
   distributeShipmentQuantities,
   doShipmentQuantitiesMatch,
-  formatShipmentQtyTwoDecimals,
-  fromCentiUnits,
+  formatShipmentQty,
+  fromMilliUnits,
   generateAutoShipments,
   getShipmentScheduleMetrics,
   resolveInitialShipmentSchedule,
-  toCentiUnits,
+  toMilliUnits,
 } from "../utils/scheduleUtils";
 import { formatNumberDisplay } from "../utils/formatUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
@@ -60,12 +60,12 @@ export default function ShipmentTable({
     form.originTransportMode || form.destinationTransportMode || form.transportMode
   );
 
-  const totalShipmentCents = shipments.reduce(
-    (sum, s) => sum + toCentiUnits(s.quantity),
+  const totalShipmentMillis = shipments.reduce(
+    (sum, s) => sum + toMilliUnits(s.quantity),
     0
   );
-  const totalShipmentQty = fromCentiUnits(totalShipmentCents);
-  const totalProductCents = toCentiUnits(totalProductQty);
+  const totalShipmentQty = fromMilliUnits(totalShipmentMillis);
+  const totalProductMillis = toMilliUnits(totalProductQty);
   const totalContainers = shipments.reduce(
     (sum, s) => sum + (parseInt(s.noOfContainers, 10) || 0),
     0
@@ -209,7 +209,7 @@ export default function ShipmentTable({
       if (!prevRow) return f;
       const raw = prevRow.quantity;
       if (raw === "" || raw === null || raw === undefined) return f;
-      const normalized = fromCentiUnits(toCentiUnits(raw));
+      const normalized = fromMilliUnits(toMilliUnits(raw));
       if (normalized === prevRow.quantity) return f;
       s[idx] = { ...prevRow, quantity: normalized };
       return { ...f, shipments: s };
@@ -289,12 +289,12 @@ export default function ShipmentTable({
     });
   };
 
-  const diffCents = totalShipmentCents - totalProductCents;
-  const isBalanced = totalProductCents > 0 && diffCents === 0;
-  const isMismatched = totalProductCents > 0 && diffCents !== 0;
+  const diffMillis = totalShipmentMillis - totalProductMillis;
+  const isBalanced = totalProductMillis > 0 && diffMillis === 0;
+  const isMismatched = totalProductMillis > 0 && diffMillis !== 0;
   const diffQtyFormatted = formatNumberDisplay(
-    fromCentiUnits(Math.abs(diffCents)),
-    2,
+    fromMilliUnits(Math.abs(diffMillis)),
+    3,
     2
   );
   const canEditShipmentCount = !isView && (!qtyPerCount || qtyPerCount <= 0);
@@ -334,13 +334,13 @@ export default function ShipmentTable({
               {isBalanced && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <CheckCircle2 className="h-3 w-3" />
-                  Balanced ({formatNumberDisplay(totalShipmentQty, 2, 2)} MT)
+                  Balanced ({formatNumberDisplay(totalShipmentQty, 3, 2)} MT)
                 </span>
               )}
               {isMismatched && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200">
                   <AlertTriangle className="h-3 w-3" />
-                  Diff: {diffCents > 0 ? `+${diffQtyFormatted}` : `-${diffQtyFormatted}`} MT
+                  Diff: {diffMillis > 0 ? `+${diffQtyFormatted}` : `-${diffQtyFormatted}`} MT
                 </span>
               )}
               {hasManualEdits && (
@@ -350,7 +350,7 @@ export default function ShipmentTable({
               )}
             </div>
             <p className="text-[10px] text-gray-400">
-              Delivery schedule and {transportUnitLabel.toLowerCase()} details (auto-distributed from {formatNumberDisplay(totalProductQty, 2, 2)} MT product quantity)
+              Delivery schedule and {transportUnitLabel.toLowerCase()} details (auto-distributed from {formatNumberDisplay(totalProductQty, 3, 2)} MT product quantity)
             </p>
           </div>
         </div>
@@ -467,7 +467,7 @@ export default function ShipmentTable({
                         value={
                           editingQtyIdx === idx
                             ? (s.quantity ?? "")
-                            : formatShipmentQtyTwoDecimals(s.quantity)
+                            : formatShipmentQty(s.quantity)
                         }
                         onFocus={() => setEditingQtyIdx(idx)}
                         onChange={(e) => updateShipment(idx, "quantity", e.target.value)}
@@ -505,7 +505,7 @@ export default function ShipmentTable({
                   </td>
                   <td className="px-3 py-2 font-mono text-gray-900 whitespace-nowrap">
                     <span className={isMismatched ? "text-red-600 font-bold" : "text-gray-900 font-bold"}>
-                      {formatNumberDisplay(totalShipmentQty, 2, 2)} MT
+                      {formatNumberDisplay(totalShipmentQty, 3, 2)} MT
                     </span>
                   </td>
                   <td className="px-3 py-2"></td>

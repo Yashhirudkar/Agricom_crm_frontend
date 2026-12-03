@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Package, Plus, Trash2 } from "lucide-react";
 import { cleanNumberValue, formatInputVal, formatNumberDisplay } from "../utils/formatUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
-import { formatShipmentQtyTwoDecimals, fromCentiUnits, toCentiUnits } from "../utils/scheduleUtils";
+import { formatShipmentQty, fromMilliUnits, toMilliUnits } from "../utils/scheduleUtils";
 
 function getCurrencySymbol(code) {
   if (!code) return "";
@@ -86,14 +86,14 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
       const qty =
         rawQty === "" || rawQty === null || rawQty === undefined
           ? 0
-          : fromCentiUnits(toCentiUnits(rawQty));
+          : fromMilliUnits(toMilliUnits(rawQty));
       const price = parseFloat(field === "unitPrice" ? value : next[idx].unitPrice) || 0;
       next[idx].amount = parseFloat((qty * price).toFixed(2));
       return { ...f, items: next };
     });
   };
-  const totalQtyCents = items.reduce((sum, item) => sum + toCentiUnits(item.quantity), 0);
-  const totalQty = fromCentiUnits(totalQtyCents);
+  const totalQtyMillis = items.reduce((sum, item) => sum + toMilliUnits(item.quantity), 0);
+  const totalQty = fromMilliUnits(totalQtyMillis);
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
 
   const numberField = (item, idx, field, placeholder, step = "any") => {
@@ -102,7 +102,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
     const isFocused = editingFieldKey === fieldKey;
     const rawVal = item[field];
     const displayValue = isQuantityField
-      ? (isFocused ? (rawVal ?? "") : formatShipmentQtyTwoDecimals(rawVal))
+      ? (isFocused ? (rawVal ?? "") : formatShipmentQty(rawVal))
       : formatInputVal(rawVal);
 
     return (
@@ -119,7 +119,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
             if (rawVal === "" || rawVal === null || rawVal === undefined) {
               updateItem(idx, field, "");
             } else {
-              updateItem(idx, field, fromCentiUnits(toCentiUnits(rawVal)));
+              updateItem(idx, field, fromMilliUnits(toMilliUnits(rawVal)));
             }
           } else {
             updateItem(idx, field, cleanNumberValue(rawVal));
@@ -142,7 +142,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
           <div>
             <h2 className="text-sm font-bold text-gray-900">Product Items</h2>
             <p className="text-[10px] text-gray-400">
-              {items.length} item{items.length !== 1 ? "s" : ""} · Total: {formatNumberDisplay(totalQty, 2, 2)} MT · {currency && <span className="font-semibold">{currencySymbol}</span>}{formatNumberDisplay(totalAmount)}
+              {items.length} item{items.length !== 1 ? "s" : ""} · Total: {formatNumberDisplay(totalQty, 3, 2)} MT · {currency && <span className="font-semibold">{currencySymbol}</span>}{formatNumberDisplay(totalAmount)}
             </p>
           </div>
         </div>
@@ -212,7 +212,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
             );
           })}
           <div className="flex justify-end gap-6 px-2 pt-2 text-xs font-semibold text-gray-600 border-t border-gray-100">
-            <span>Total Qty: <b className="text-gray-900">{formatNumberDisplay(totalQty, 2, 2)} MT</b></span>
+            <span>Total Qty: <b className="text-gray-900">{formatNumberDisplay(totalQty, 3, 2)} MT</b></span>
             <span>Total Amount: <b className="text-gray-900">{currency && currencySymbol}{formatNumberDisplay(totalAmount)}</b></span>
           </div>
         </div>

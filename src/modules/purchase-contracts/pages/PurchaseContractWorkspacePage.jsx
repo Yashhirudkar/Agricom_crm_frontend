@@ -32,9 +32,9 @@ import BusinessReference from "@/components/common/BusinessReference";
 import { evaluateFreightRequired } from "@/modules/shipments/utils/freightRuleEngine";
 import { getContractTransportMode } from "@/modules/sales-contracts/utils/quantityUtils";
 import {
-  fromCentiUnits,
+  fromMilliUnits,
   getAllowedPurchaseQuantities,
-  toCentiUnits,
+  toMilliUnits,
 } from "@/modules/sales-contracts/utils/scheduleUtils";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 
@@ -385,20 +385,20 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
       const isCurrentPc = Number(pc.id) === Number(contract.id);
       const targetQty = isCurrentPc ? liveQty : (Number(pc.quantity) || 0);
 
-      let remainingNeeded = Math.round(targetQty * 100) / 100;
+      let remainingNeededMillis = toMilliUnits(targetQty);
       const assignedShipments = [];
 
-      while (remainingNeeded > 0.0001 && shipmentIndex < sortedShipments.length) {
+      while (remainingNeededMillis > 0 && shipmentIndex < sortedShipments.length) {
         const shipment = sortedShipments[shipmentIndex];
-        const shipQty = Math.round((Number(shipment.quantity) || 0) * 100) / 100;
+        const shipMillis = toMilliUnits(shipment.quantity);
 
-        if (shipQty <= 0) {
+        if (shipMillis <= 0) {
           shipmentIndex++;
           continue;
         }
 
         assignedShipments.push(shipment);
-        remainingNeeded = Math.round((remainingNeeded - shipQty) * 100) / 100;
+        remainingNeededMillis -= shipMillis;
         shipmentIndex++;
       }
 
@@ -542,8 +542,8 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
           Number(scShipments.find((s) => Number(s.quantity) > 0)?.quantity) ||
           0;
 
-        const scTotalQty = fromCentiUnits(
-          toCentiUnits(
+        const scTotalQty = fromMilliUnits(
+          toMilliUnits(
             Number(contract?.salesContract?.totalQuantity) ||
               scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
               scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
@@ -554,13 +554,13 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
         const activePcs = contract?.activePurchaseContracts || [];
         const otherAllocated =
           activePcs.length > 0
-            ? fromCentiUnits(
+            ? fromMilliUnits(
                 activePcs
                   .filter((p) => Number(p.id) !== Number(contract?.id))
-                  .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+                  .reduce((sum, p) => sum + toMilliUnits(p.quantity), 0),
               )
-            : fromCentiUnits(
-                toCentiUnits(
+            : fromMilliUnits(
+                toMilliUnits(
                   summary?.allocationSummary?.alreadyAllocatedQty ??
                     contract?.allocationSummary?.alreadyAllocatedQty ??
                     0,
@@ -569,25 +569,25 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
 
         const precedingAllocated =
           activePcs.length > 0
-            ? fromCentiUnits(
+            ? fromMilliUnits(
                 activePcs
                   .filter((p) =>
                     contract?.id != null ? Number(p.id) < Number(contract.id) : true,
                   )
-                  .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+                  .reduce((sum, p) => sum + toMilliUnits(p.quantity), 0),
               )
             : otherAllocated;
 
         const maxAllowedForThisPc = Math.max(
           0,
-          fromCentiUnits(toCentiUnits(scTotalQty) - toCentiUnits(otherAllocated)),
+          fromMilliUnits(toMilliUnits(scTotalQty) - toMilliUnits(otherAllocated)),
         );
 
         const q = Number(form.quantity);
 
         if (scTotalQty > 0 && q + otherAllocated > scTotalQty + 0.0001) {
           toast.error(
-            `Total Purchase Contract Quantity (${fromCentiUnits(toCentiUnits(q) + toCentiUnits(otherAllocated))} MT) exceeds Sales Contract Quantity (${scTotalQty} MT). Available for this contract: ${maxAllowedForThisPc} MT (Other Purchase Contracts: ${otherAllocated} MT).`,
+            `Total Purchase Contract Quantity (${fromMilliUnits(toMilliUnits(q) + toMilliUnits(otherAllocated))} MT) exceeds Sales Contract Quantity (${scTotalQty} MT). Available for this contract: ${maxAllowedForThisPc} MT (Other Purchase Contracts: ${otherAllocated} MT).`,
           );
           setSaving(false);
           return;
@@ -734,10 +734,12 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
       .filter((p) => Number(p.id) !== Number(contract.id))
       .reduce((sum, p) => sum + (Number(p.quantity) || 0), 0);
 
-    const totalActiveQty = Math.round((otherPcsQty + liveQty) * 100) / 100;
-    const isOverAllocated = scTotalQty > 0 && totalActiveQty > scTotalQty + 0.0001;
-    const overAllocatedQty = isOverAllocated ? Math.round((totalActiveQty - scTotalQty) * 100) / 100 : 0;
-    const remainingBalance = Math.max(0, Math.round((scTotalQty - totalActiveQty) * 100) / 100);
+    const totalActiveMillis = toMilliUnits(otherPcsQty) + toMilliUnits(liveQty);
+    const scTotalMillis = toMilliUnits(scTotalQty);
+    const totalActiveQty = fromMilliUnits(totalActiveMillis);
+    const isOverAllocated = scTotalMillis > 0 && totalActiveMillis > scTotalMillis;
+    const overAllocatedQty = isOverAllocated ? fromMilliUnits(totalActiveMillis - scTotalMillis) : 0;
+    const remainingBalance = Math.max(0, fromMilliUnits(scTotalMillis - totalActiveMillis));
 
     return {
       ...base,

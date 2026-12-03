@@ -1,5 +1,6 @@
 import React from "react";
 import { Truck, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { toAllCaps } from "@/utils/freightFormatters";
 
 const LOGISTICS_STATUS_CLASSES = {
   "Pending": "bg-gray-50 text-gray-600 border-gray-100",
@@ -26,26 +27,26 @@ export default function LogisticsQueueTable({
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 gap-3">
+      <div className="flex flex-col items-center justify-center py-16 gap-3 uppercase">
         <div className="h-8 w-8 rounded-full border-2 border-[#007aff] border-t-transparent animate-spin" />
-        <p className="text-xs text-gray-400 font-semibold">Loading logistics queue...</p>
+        <p className="text-xs text-gray-400 font-semibold">LOADING LOGISTICS QUEUE...</p>
       </div>
     );
   }
 
   if (!data.length) {
-    const scopeText = mode === "All" ? "" : `${mode} `;
+    const scopeText = mode === "All" ? "" : `${toAllCaps(mode)} `;
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
+      <div className="flex flex-col items-center justify-center py-16 text-center uppercase">
         <div className="h-14 w-14 rounded-2xl bg-slate-50 flex items-center justify-center mb-4">
           <Truck className="h-7 w-7 text-gray-400" />
         </div>
         <p className="text-sm font-bold text-gray-700">
           {isPurchaseContractsTab
-            ? (mode === "All" ? "No Purchase Contracts in Logistics Queue" : `No ${scopeText}Purchase Contracts found.`)
-            : (mode === "All" ? "No Enquiries in Logistics Queue" : `No ${scopeText}enquiries found.`)}
+            ? (mode === "All" ? "NO PURCHASE CONTRACTS IN LOGISTICS QUEUE" : `NO ${scopeText}PURCHASE CONTRACTS FOUND.`)
+            : (mode === "All" ? "NO ENQUIRIES IN LOGISTICS QUEUE" : `NO ${scopeText}ENQUIRIES FOUND.`)}
         </p>
-        <p className="text-xs text-gray-400 mt-1">Pending shipments will appear here for transport management.</p>
+        <p className="text-xs text-gray-400 mt-1">PENDING SHIPMENTS WILL APPEAR HERE FOR TRANSPORT MANAGEMENT.</p>
       </div>
     );
   }
@@ -106,7 +107,7 @@ export default function LogisticsQueueTable({
 
   return (
     <div className="w-full overflow-hidden">
-      <table className="w-full table-fixed text-xs" style={{ tableLayout: "fixed", width: "100%" }}>
+      <table className="w-full table-fixed text-xs uppercase" style={{ tableLayout: "fixed", width: "100%" }}>
         <colgroup>
           <col style={{ width: "11%" }} />
           <col style={{ width: "7%" }} />
@@ -120,8 +121,8 @@ export default function LogisticsQueueTable({
         </colgroup>
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
-            {["Enquiry / PC No.", "Date", "Product", "Qty (MT)", "From", "To", "Shipment Type", "Logistics Status", "Action"].map((h) => (
-              <th key={h} className={`h-11 ${h === "Qty (MT)" ? "pl-2 pr-4" : "px-2"} py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "Date" || h === "Qty (MT)" ? "text-center" : "text-left"}`}>
+            {["ENQUIRY / PC NO.", "DATE", "PRODUCT", "QTY (MT)", "FROM", "TO", "SHIPMENT TYPE", "LOGISTICS STATUS", "ACTION"].map((h) => (
+              <th key={h} className={`h-11 ${h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"} py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"}`}>
                 {h}
               </th>
             ))}
@@ -136,13 +137,26 @@ export default function LogisticsQueueTable({
             const showNewBadge =
               !isFreightPendingEnquiry &&
               (!e.logistics || e.logistics.isViewed === false);
-            const businessReference =
+            const contractNumber = toAllCaps(e.purchaseContract?.contractNumber);
+            const businessReference = toAllCaps(
               e.purchaseContract?.businessReference ||
               e.businessReference ||
               e.businessTransaction?.businessReference ||
-              "";
-            const fullCreatorName = e.createdByName || e.creator?.name || "";
-            const shortCreatorName = formatShortCreatorName(fullCreatorName);
+              ""
+            );
+            const enquiryNoText = toAllCaps(e.enquiryNo);
+            const fullCreatorName = toAllCaps(e.createdByName || e.creator?.name || "");
+            const shortCreatorName = toAllCaps(
+              formatShortCreatorName(e.createdByName || e.creator?.name || "")
+            );
+            const dateDisplay = e.enquiryDate
+              ? toAllCaps(new Date(e.enquiryDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }))
+              : "—";
+            const productName = toAllCaps(e.purchaseContract?.productName || e.product?.name);
+            const shipmentIncotermOrType = toAllCaps(
+              e.incoterm || e.transportRoute?.incoterm || e.purchaseContract?.shipmentTypeName
+            );
+            const shipmentModeText = toAllCaps(e.shipmentMode || "ROAD");
 
             return (
               <tr key={e.queueRowId || (e.transportDetailId ? `${e.id}_${e.transportDetailId}` : `${e.id}_${idx}`)} className={`transition-all duration-500 group hover:bg-gray-50/70 ${isHighlighted ? "bg-blue-50/50 shadow-inner" : ""} ${isFreightPendingEnquiry ? "logistics-pending-row" : ""}`}>
@@ -171,32 +185,32 @@ export default function LogisticsQueueTable({
                     </svg>
                   )}
                   <div className="flex min-w-0 flex-col items-start leading-tight">
-                    {e.purchaseContract?.contractNumber ? (
+                    {contractNumber ? (
                       <>
-                        <span className="max-w-full truncate text-gray-900 font-bold" title={e.purchaseContract.contractNumber}>
-                          {e.purchaseContract.contractNumber}
+                        <span className="max-w-full truncate text-gray-900 font-bold" title={contractNumber}>
+                          {contractNumber}
                         </span>
                         <div className="flex min-w-0 max-w-full items-center gap-1">
                           {businessReference ? (
                             <span className="truncate text-[10px] text-indigo-600 font-normal" title={businessReference}>{businessReference}</span>
-                          ) : e.enquiryNo ? (
-                            <span className="truncate text-[10px] text-gray-400 font-normal" title={`Enq: ${e.enquiryNo}`}>Enq: {e.enquiryNo}</span>
+                          ) : enquiryNoText ? (
+                            <span className="truncate text-[10px] text-gray-400 font-normal" title={`ENQ: ${enquiryNoText}`}>ENQ: {enquiryNoText}</span>
                           ) : null}
                           {showNewBadge && (
                             <span className="shrink-0 rounded border border-red-200 bg-red-100 px-1 py-0.5 text-[8px] font-extrabold uppercase leading-none text-red-600">
-                              New
+                              NEW
                             </span>
                           )}
                         </div>
                       </>
                     ) : (
                       <div className="flex min-w-0 max-w-full items-center gap-1">
-                        <span className="max-w-full truncate" title={e.enquiryNo || ""}>
-                          {e.enquiryNo || ""}
+                        <span className="max-w-full truncate" title={enquiryNoText}>
+                          {enquiryNoText}
                         </span>
                         {showNewBadge && (
                           <span className="shrink-0 rounded border border-red-200 bg-red-100 px-1 py-0.5 text-[8px] font-extrabold uppercase leading-none text-red-600">
-                            New
+                            NEW
                           </span>
                         )}
                       </div>
@@ -204,20 +218,18 @@ export default function LogisticsQueueTable({
                     {shortCreatorName && (
                       <span
                         className="max-w-full truncate font-sans text-[10px] font-medium text-gray-500"
-                        title={`Created By: ${fullCreatorName}`}
+                        title={`CREATED BY: ${fullCreatorName}`}
                       >
-                        By: {shortCreatorName}
+                        BY: {shortCreatorName}
                       </span>
                     )}
                   </div>
                 </td>
                 <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
-                  {e.enquiryDate
-                    ? new Date(e.enquiryDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-                    : "—"}
+                  {dateDisplay}
                 </td>
-                <td className="h-[44px] px-2 py-2 text-gray-600 truncate" title={e.purchaseContract?.productName || e.product?.name || ""}>
-                  {e.purchaseContract?.productName || e.product?.name || "—"}
+                <td className="h-[44px] px-2 py-2 text-gray-600 truncate" title={productName}>
+                  {productName || "—"}
                 </td>
                 <td className="h-[44px] pl-2 pr-4 py-2 text-center text-gray-800 font-bold tabular-nums">
                   {Number(e.purchaseContract?.quantity != null ? e.purchaseContract.quantity : (e.quantity || 0)).toLocaleString("en-IN")}
@@ -227,11 +239,13 @@ export default function LogisticsQueueTable({
                     const hasPurchaseContract = Boolean(e.purchaseContract);
                     const origins = getOrigins(e);
                     const defaultOrigin = origins[0] || "—";
-                    const originDisplay = (e.origin && e.origin !== "—")
-                      ? e.origin
-                      : (hasPurchaseContract
-                        ? (e.purchaseContract.placeOfLoading || defaultOrigin)
-                        : defaultOrigin);
+                    const originDisplay = toAllCaps(
+                      (e.origin && e.origin !== "—")
+                        ? e.origin
+                        : (hasPurchaseContract
+                          ? (e.purchaseContract.placeOfLoading || defaultOrigin)
+                          : defaultOrigin)
+                    ) || "—";
 
                     return (
                       <div className="flex flex-col items-start">
@@ -239,7 +253,7 @@ export default function LogisticsQueueTable({
                           {originDisplay}
                         </span>
                         {origins.length > 1 && (
-                          <span className="text-[10px] text-blue-600 font-semibold">+{origins.length - 1} More</span>
+                          <span className="text-[10px] text-blue-600 font-semibold">+{origins.length - 1} MORE</span>
                         )}
                       </div>
                     );
@@ -251,11 +265,13 @@ export default function LogisticsQueueTable({
                     const hasSc = Boolean(sc && (sc.destinationLocationName || sc.deliveryPlace));
                     const dests = getDestinations(e);
                     const defaultDest = dests[0] || "—";
-                    const destDisplay = (e.destination && e.destination !== "—")
-                      ? e.destination
-                      : (hasSc
-                        ? (sc.destinationLocationName || sc.deliveryPlace || defaultDest)
-                        : defaultDest);
+                    const destDisplay = toAllCaps(
+                      (e.destination && e.destination !== "—")
+                        ? e.destination
+                        : (hasSc
+                          ? (sc.destinationLocationName || sc.deliveryPlace || defaultDest)
+                          : defaultDest)
+                    ) || "—";
 
                     return (
                       <div className="flex flex-col items-start">
@@ -263,7 +279,7 @@ export default function LogisticsQueueTable({
                           {destDisplay}
                         </span>
                         {dests.length > 1 && (
-                          <span className="text-[10px] text-blue-600 font-semibold">+{dests.length - 1} More</span>
+                          <span className="text-[10px] text-blue-600 font-semibold">+{dests.length - 1} MORE</span>
                         )}
                       </div>
                     );
@@ -272,32 +288,32 @@ export default function LogisticsQueueTable({
                 <td className="h-[44px] px-3 py-1 text-gray-600 whitespace-nowrap">
                   <div className="flex flex-col items-start gap-0.5">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[10px]">
-                      {e.incoterm || e.transportRoute?.incoterm || e.purchaseContract?.shipmentTypeName || "—"}
+                      {shipmentIncotermOrType || "—"}
                     </span>
-                    <div className="font-semibold text-gray-700 capitalize">
-                      <span className="text-[10px]">{e.shipmentMode ? e.shipmentMode.toLowerCase() : "road"}</span>
+                    <div className="font-semibold text-gray-700">
+                      <span className="text-[10px]">{shipmentModeText}</span>
                     </div>
                   </div>
                 </td>
                 <td className="h-[44px] px-3 py-2 whitespace-nowrap">
                   <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}`}>
-                    {logisticsStatus}
+                    {toAllCaps(logisticsStatus)}
                   </span>
                 </td>
                 <td className="h-[44px] px-3 py-2 whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onManage(e)}
-                      className="h-8 px-2.5 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 rounded-md flex items-center gap-1 text-[11px] font-bold shadow-2xs hover:border-gray-300 transition-colors cursor-pointer"
+                      className="h-8 px-2.5 bg-white hover:bg-slate-50 border border-gray-200 text-gray-700 rounded-md flex items-center gap-1 text-[11px] font-bold uppercase shadow-2xs hover:border-gray-300 transition-colors cursor-pointer"
                     >
-                      Transport <ArrowRight className="h-3 w-3 text-gray-400" />
+                      TRANSPORT <ArrowRight className="h-3 w-3 text-gray-400" />
                     </button>
                     {!isPurchaseContractsTab && (
                       <button
                         onClick={() => onToggleHidden?.(e)}
                         className="p-1.5 text-gray-400 hover:text-[#007aff] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                        title={hiddenOnly ? "Show in Transport" : "Hide from Transport"}
-                        aria-label={hiddenOnly ? "Show in Transport" : "Hide from Transport"}
+                        title={hiddenOnly ? "SHOW IN TRANSPORT" : "HIDE FROM TRANSPORT"}
+                        aria-label={hiddenOnly ? "SHOW IN TRANSPORT" : "HIDE FROM TRANSPORT"}
                       >
                         {hiddenOnly ? (
                           <Eye className="h-3.5 w-3.5" />

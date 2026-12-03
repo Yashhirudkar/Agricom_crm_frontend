@@ -4,6 +4,7 @@ import {
   formatEnquiryFreight,
   formatShipmentTypeDisplay,
   formatShipmentUnits,
+  toAllCaps,
 } from "@/utils/freightFormatters";
 
 export default function FreightConfirmationTable({
@@ -13,10 +14,10 @@ export default function FreightConfirmationTable({
 }) {
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 gap-3">
+      <div className="flex flex-col items-center justify-center py-16 gap-3 uppercase">
         <div className="h-8 w-8 rounded-full border-2 border-[#007aff] border-t-transparent animate-spin" />
         <p className="text-xs text-gray-400 font-semibold">
-          Loading freight confirmations...
+          LOADING FREIGHT CONFIRMATIONS...
         </p>
       </div>
     );
@@ -24,15 +25,15 @@ export default function FreightConfirmationTable({
 
   if (!data.length) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
+      <div className="flex flex-col items-center justify-center py-16 text-center uppercase">
         <div className="h-14 w-14 rounded-2xl bg-slate-50 flex items-center justify-center mb-4">
           <Truck className="h-7 w-7 text-gray-400" />
         </div>
         <p className="text-sm font-bold text-gray-700">
-          No Confirmed Freight Records
+          NO CONFIRMED FREIGHT RECORDS
         </p>
         <p className="text-xs text-gray-400 mt-1">
-          Confirmed enquiries with saved freight amount and shipment units will appear here.
+          CONFIRMED ENQUIRIES WITH SAVED FREIGHT AMOUNT AND SHIPMENT UNITS WILL APPEAR HERE.
         </p>
       </div>
     );
@@ -97,7 +98,7 @@ export default function FreightConfirmationTable({
   return (
     <div className="w-full overflow-hidden">
       <table
-        className="w-full table-fixed text-xs"
+        className="w-full table-fixed text-xs uppercase"
         style={{ tableLayout: "fixed", width: "100%" }}
       >
         <colgroup>
@@ -114,22 +115,22 @@ export default function FreightConfirmationTable({
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
             {[
-              "Enquiry / PC No.",
-              "Date",
-              "Product",
-              "Qty (MT)",
-              "From",
-              "To",
-              "Shipment Type",
-              "Freight",
-              "Shipment Units",
+              "ENQUIRY / PC NO.",
+              "DATE",
+              "PRODUCT",
+              "QTY (MT)",
+              "FROM",
+              "TO",
+              "SHIPMENT TYPE",
+              "FREIGHT",
+              "SHIPMENT UNITS",
             ].map((h) => (
               <th
                 key={h}
                 className={`h-11 ${
-                  h === "Qty (MT)" ? "pl-2 pr-4" : "px-2"
+                  h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"
                 } py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${
-                  h === "Date" || h === "Qty (MT)" ? "text-center" : "text-left"
+                  h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"
                 }`}
               >
                 {h}
@@ -140,26 +141,48 @@ export default function FreightConfirmationTable({
         <tbody className="divide-y divide-gray-50">
           {data.map((e, idx) => {
             const isHighlighted = highlightedRowId === e.id;
-            const businessReference =
+            const contractNumber = toAllCaps(e.purchaseContract?.contractNumber);
+            const businessReference = toAllCaps(
               e.purchaseContract?.businessReference ||
-              e.businessReference ||
-              e.businessTransaction?.businessReference ||
-              "";
-            const fullCreatorName = e.createdByName || e.creator?.name || "";
-            const shortCreatorName = formatShortCreatorName(fullCreatorName);
-            const origins = getOrigins(e);
-            const originDisplay = origins[0] || "—";
-            const dests = getDestinations(e);
-            const destDisplay = dests[0] || "—";
-            const shipmentTypeText = formatShipmentTypeDisplay(e.shipmentType);
-            const incotermText =
-              e.incoterm || e.transportRoute?.incoterm || "";
-            const freightDisplay = formatEnquiryFreight(
-              e.freightAmount,
-              e.freightCurrency,
-              e.bidCurrency || "USD"
+                e.businessReference ||
+                e.businessTransaction?.businessReference ||
+                ""
             );
-            const unitsDisplay = formatShipmentUnits(e);
+            const enquiryNoText = toAllCaps(e.enquiryNo);
+            const fullCreatorName = toAllCaps(
+              e.createdByName || e.creator?.name || ""
+            );
+            const shortCreatorName = toAllCaps(
+              formatShortCreatorName(e.createdByName || e.creator?.name || "")
+            );
+            const dateDisplay = e.enquiryDate
+              ? toAllCaps(
+                  new Date(e.enquiryDate).toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  })
+                )
+              : "—";
+            const productName = toAllCaps(e.product?.name);
+            const origins = getOrigins(e);
+            const originDisplay = toAllCaps(origins[0] || "—");
+            const dests = getDestinations(e);
+            const destDisplay = toAllCaps(dests[0] || "—");
+            const shipmentTypeText = toAllCaps(
+              formatShipmentTypeDisplay(e.shipmentType)
+            );
+            const incotermText = toAllCaps(
+              e.incoterm || e.transportRoute?.incoterm || ""
+            );
+            const freightDisplay = toAllCaps(
+              formatEnquiryFreight(
+                e.freightAmount,
+                e.freightCurrency,
+                e.bidCurrency || "USD"
+              )
+            );
+            const unitsDisplay = toAllCaps(formatShipmentUnits(e));
 
             return (
               <tr
@@ -170,13 +193,13 @@ export default function FreightConfirmationTable({
               >
                 <td className="h-[44px] px-3 py-1 font-mono font-bold text-[#007aff]">
                   <div className="flex min-w-0 flex-col items-start leading-tight">
-                    {e.purchaseContract?.contractNumber ? (
+                    {contractNumber ? (
                       <>
                         <span
                           className="max-w-full truncate text-gray-900 font-bold"
-                          title={e.purchaseContract.contractNumber}
+                          title={contractNumber}
                         >
-                          {e.purchaseContract.contractNumber}
+                          {contractNumber}
                         </span>
                         {businessReference ? (
                           <span
@@ -185,44 +208,41 @@ export default function FreightConfirmationTable({
                           >
                             {businessReference}
                           </span>
-                        ) : e.enquiryNo ? (
+                        ) : enquiryNoText ? (
                           <span
                             className="truncate text-[10px] text-gray-400 font-normal"
-                            title={`Enq: ${e.enquiryNo}`}
+                            title={`ENQ: ${enquiryNoText}`}
                           >
-                            Enq: {e.enquiryNo}
+                            ENQ: {enquiryNoText}
                           </span>
                         ) : null}
                       </>
                     ) : (
-                      <span className="max-w-full truncate" title={e.enquiryNo || ""}>
-                        {e.enquiryNo || "—"}
+                      <span
+                        className="max-w-full truncate"
+                        title={enquiryNoText}
+                      >
+                        {enquiryNoText || "—"}
                       </span>
                     )}
                     {shortCreatorName && (
                       <span
                         className="max-w-full truncate font-sans text-[10px] font-medium text-gray-500"
-                        title={`Created By: ${fullCreatorName}`}
+                        title={`CREATED BY: ${fullCreatorName}`}
                       >
-                        By: {shortCreatorName}
+                        BY: {shortCreatorName}
                       </span>
                     )}
                   </div>
                 </td>
                 <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
-                  {e.enquiryDate
-                    ? new Date(e.enquiryDate).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "—"}
+                  {dateDisplay}
                 </td>
                 <td
                   className="h-[44px] px-2 py-2 text-gray-600 truncate"
-                  title={e.product?.name || ""}
+                  title={productName}
                 >
-                  {e.product?.name || "—"}
+                  {productName || "—"}
                 </td>
                 <td className="h-[44px] pl-2 pr-4 py-2 text-center text-gray-800 font-bold tabular-nums">
                   {Number(e.quantity || 0).toLocaleString("en-IN")}
@@ -237,7 +257,7 @@ export default function FreightConfirmationTable({
                     </span>
                     {origins.length > 1 && (
                       <span className="text-[10px] text-blue-600 font-semibold">
-                        +{origins.length - 1} More
+                        +{origins.length - 1} MORE
                       </span>
                     )}
                   </div>
@@ -252,7 +272,7 @@ export default function FreightConfirmationTable({
                     </span>
                     {dests.length > 1 && (
                       <span className="text-[10px] text-blue-600 font-semibold">
-                        +{dests.length - 1} More
+                        +{dests.length - 1} MORE
                       </span>
                     )}
                   </div>

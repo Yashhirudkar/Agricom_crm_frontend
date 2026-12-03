@@ -29,21 +29,21 @@ export function isDivisible(totalProductQty, qtyPerCount) {
   return Number.isInteger(quotient) || Math.abs(quotient - Math.round(quotient)) < 0.0001;
 }
 
-export const CENTI_SCALE = 100;
-export const QUANTITY_PRECISION_DECIMALS = 2;
+export const MILLI_SCALE = 1000;
+export const QUANTITY_PRECISION_DECIMALS = 3;
 
 /**
- * Converts a numeric or string MT quantity into integer hundredths (1 MT = 100 units)
+ * Converts a numeric or string MT quantity into integer thousandths (1 MT = 1000 units / 1 kg)
  * without binary floating-point rounding drift.
  *
  * @param {number|string} value
- * @returns {number} Integer centi-MT (>= 0)
+ * @returns {number} Integer milli-MT (>= 0)
  */
-export function toCentiUnits(value) {
+export function toMilliUnits(value) {
   if (value === null || value === undefined || value === "") return 0;
   if (typeof value === "number") {
     if (!Number.isFinite(value) || value <= 0) return 0;
-    return toCentiUnits(value.toFixed(6));
+    return toMilliUnits(value.toFixed(6));
   }
 
   const raw = String(value).trim();
@@ -53,53 +53,55 @@ export function toCentiUnits(value) {
   if (!match) {
     const parsed = parseFloat(raw);
     if (!Number.isFinite(parsed) || parsed <= 0) return 0;
-    return Math.round(parsed * CENTI_SCALE);
+    return Math.round(parsed * MILLI_SCALE);
   }
   if (match[1] === "-") return 0;
 
   const whole = Number(match[2]);
-  const frac = (match[3] || "").padEnd(3, "0");
-  const cents = whole * CENTI_SCALE + Number(frac.slice(0, 2));
-  const roundDigit = Number(frac[2] || "0");
-  return roundDigit >= 5 ? cents + 1 : cents;
+  const frac = (match[3] || "").padEnd(4, "0");
+  const millis = whole * MILLI_SCALE + Number(frac.slice(0, 3));
+  const roundDigit = Number(frac[3] || "0");
+  return roundDigit >= 5 ? millis + 1 : millis;
 }
 
 /**
- * Converts integer centi-MT back to a numeric MT value (exact to 2 decimals).
+ * Converts integer thousandths back to a numeric MT value (exact to 3 decimals).
  *
- * @param {number} cents
+ * @param {number} millis
  * @returns {number}
  */
-export function fromCentiUnits(cents) {
-  return Math.trunc(cents) / CENTI_SCALE;
+export function fromMilliUnits(millis) {
+  return Math.trunc(millis) / MILLI_SCALE;
 }
 
 /**
- * Formats a shipment or product MT quantity strictly to 2 decimal places without
- * binary floating-point rounding errors (e.g. 25.33, 25.34, 16.70, 12.50, 76.00).
+ * Formats a shipment or product MT quantity to 2 decimal places when the 3rd decimal is 0,
+ * or 3 decimal places when present, without binary floating-point rounding errors
+ * (e.g. 25.333, 25.334, 16.70, 12.50, 76.00).
  *
  * @param {number|string} value
  * @returns {string}
  */
-export function formatShipmentQtyTwoDecimals(value) {
+export function formatShipmentQty(value) {
   if (value === null || value === undefined || value === "") return "";
   const raw = typeof value === "string" ? value.trim() : String(value);
   if (!raw) return "";
   const num = Number(raw);
   if (!Number.isFinite(num)) return raw;
-  const cents = num < 0 ? -toCentiUnits(Math.abs(num)) : toCentiUnits(num);
-  const sign = cents < 0 ? "-" : "";
-  const absCents = Math.abs(cents);
-  const whole = Math.floor(absCents / CENTI_SCALE);
-  const frac = String(absCents % CENTI_SCALE).padStart(2, "0");
+  const millis = num < 0 ? -toMilliUnits(Math.abs(num)) : toMilliUnits(num);
+  const sign = millis < 0 ? "-" : "";
+  const absMillis = Math.abs(millis);
+  const whole = Math.floor(absMillis / MILLI_SCALE);
+  const frac3 = String(absMillis % MILLI_SCALE).padStart(3, "0");
+  const frac = frac3.endsWith("0") ? frac3.slice(0, 2) : frac3;
   return `${sign}${whole}.${frac}`;
 }
 
 /**
  * Distributes total product quantity across a fixed number of shipments using
- * exact 2-decimal integer arithmetic matching DECIMAL(12, 2) DB storage.
+ * exact 3-decimal integer arithmetic matching DECIMAL(12, 3) DB storage.
  *
- * Every shipment except the last receives floor(totalQty / shipmentCount, 2),
+ * Every shipment except the last receives floor(totalQty / shipmentCount, 3),
  * and the last shipment receives the exact remaining quantity:
  *   lastShipmentQty = totalQty - sum(previous shipment quantities)
  *
@@ -109,23 +111,23 @@ export function formatShipmentQtyTwoDecimals(value) {
  */
 export function distributeEqualQuantities(totalProductQty, numShipments) {
   const count = Math.max(1, parseInt(numShipments, 10) || 1);
-  const totalCents = toCentiUnits(totalProductQty);
+  const totalMillis = toMilliUnits(totalProductQty);
 
-  if (totalCents <= 0) {
+  if (totalMillis <= 0) {
     return Array.from({ length: count }, () => 0);
   }
 
-  const baseCents = Math.floor(totalCents / count);
+  const baseMillis = Math.floor(totalMillis / count);
   const quantities = [];
-  let sumPreviousCents = 0;
+  let sumPreviousMillis = 0;
 
   for (let i = 0; i < count - 1; i++) {
-    quantities.push(fromCentiUnits(baseCents));
-    sumPreviousCents += baseCents;
+    quantities.push(fromMilliUnits(baseMillis));
+    sumPreviousMillis += baseMillis;
   }
 
-  const lastCents = Math.max(0, totalCents - sumPreviousCents);
-  quantities.push(fromCentiUnits(lastCents));
+  const lastMillis = Math.max(0, totalMillis - sumPreviousMillis);
+  quantities.push(fromMilliUnits(lastMillis));
   return quantities;
 }
 
@@ -140,18 +142,18 @@ export function doShipmentQuantitiesMatch(shipments = [], expectedQuantities = [
   if (!Array.isArray(shipments) || !Array.isArray(expectedQuantities)) return false;
   if (shipments.length !== expectedQuantities.length) return false;
   return expectedQuantities.every((expectedQty, idx) => {
-    return toCentiUnits(shipments[idx]?.quantity) === toCentiUnits(expectedQty);
+    return toMilliUnits(shipments[idx]?.quantity) === toMilliUnits(expectedQty);
   });
 }
 
 /**
- * Distributes total product quantity across shipments at 2-decimal MT precision.
+ * Distributes total product quantity across shipments at 3-decimal MT precision.
  *
  * - Non-Rail modes: computes shipment count from Qty Per Count (or options.numShipments
  *   when qtyPerCount <= 0) without requiring exact-multiple divisibility, rounds down
- *   shipments 1..N-1 to 2 decimals, and assigns totalQty - sum(previous) to the last row.
+ *   shipments 1..N-1 to 3 decimals, and assigns totalQty - sum(previous) to the last row.
  * - Rail Freight / Wagon (allowRemainder: true): full chunks of Qty Per Count followed by
- *   any positive remainder at 2-decimal precision.
+ *   any positive remainder at 3-decimal precision.
  *
  * @param {number|string} totalProductQty
  * @param {number|string} qtyPerCount
@@ -161,37 +163,37 @@ export function doShipmentQuantitiesMatch(shipments = [], expectedQuantities = [
  * @returns {number[]}
  */
 export function distributeShipmentQuantities(totalProductQty, qtyPerCount, options = {}) {
-  const totalCents = toCentiUnits(totalProductQty);
-  const perCountCents = toCentiUnits(qtyPerCount);
+  const totalMillis = toMilliUnits(totalProductQty);
+  const perCountMillis = toMilliUnits(qtyPerCount);
 
-  if (totalCents === 0) {
+  if (totalMillis === 0) {
     return [];
   }
 
-  if (perCountCents === 0) {
+  if (perCountMillis === 0) {
     if (options.numShipments != null && parseInt(options.numShipments, 10) >= 1) {
-      return distributeEqualQuantities(fromCentiUnits(totalCents), options.numShipments);
+      return distributeEqualQuantities(fromMilliUnits(totalMillis), options.numShipments);
     }
     return [];
   }
 
   if (!options.allowRemainder) {
-    const count = Math.max(1, Math.round(totalCents / perCountCents));
-    return distributeEqualQuantities(fromCentiUnits(totalCents), count);
+    const count = Math.max(1, Math.round(totalMillis / perCountMillis));
+    return distributeEqualQuantities(fromMilliUnits(totalMillis), count);
   }
 
-  const fullCount = Math.floor(totalCents / perCountCents);
-  const quantities = Array.from({ length: fullCount }, () => fromCentiUnits(perCountCents));
-  const sumPreviousCents = fullCount * perCountCents;
-  const remainderCents = totalCents - sumPreviousCents;
-  if (remainderCents > 0) {
-    quantities.push(fromCentiUnits(remainderCents));
+  const fullCount = Math.floor(totalMillis / perCountMillis);
+  const quantities = Array.from({ length: fullCount }, () => fromMilliUnits(perCountMillis));
+  const sumPreviousMillis = fullCount * perCountMillis;
+  const remainderMillis = totalMillis - sumPreviousMillis;
+  if (remainderMillis > 0) {
+    quantities.push(fromMilliUnits(remainderMillis));
   }
   return quantities;
 }
 
 /**
- * Generates shipment schedule rows using exact 2-decimal precision.
+ * Generates shipment schedule rows using exact 3-decimal precision.
  * Preserves user-entered shipment dates, container counts, rates, and remarks from existing rows.
  */
 export function generateAutoShipments({
@@ -203,8 +205,8 @@ export function generateAutoShipments({
   defaultShipmentDate = "",
   allowRemainder = false,
 }) {
-  const totalQty = fromCentiUnits(toCentiUnits(totalProductQty));
-  const perCount = fromCentiUnits(toCentiUnits(qtyPerCount));
+  const totalQty = fromMilliUnits(toMilliUnits(totalProductQty));
+  const perCount = fromMilliUnits(toMilliUnits(qtyPerCount));
 
   if (totalQty > 0) {
     const fallbackCount = Math.max(
@@ -285,7 +287,7 @@ export function generateAutoShipments({
 }
 
 /**
- * Computes normalized 2-decimal totals, active qtyPerCount, divisibility flag, and shipment count.
+ * Computes normalized 3-decimal totals, active qtyPerCount, divisibility flag, and shipment count.
  */
 export function getShipmentScheduleMetrics({
   items = [],
@@ -296,14 +298,14 @@ export function getShipmentScheduleMetrics({
 }) {
   const totalProductQty =
     totalProductQtyOverride !== undefined
-      ? fromCentiUnits(toCentiUnits(totalProductQtyOverride))
-      : fromCentiUnits(
-          (items || []).reduce((sum, item) => sum + toCentiUnits(item.quantity), 0),
+      ? fromMilliUnits(toMilliUnits(totalProductQtyOverride))
+      : fromMilliUnits(
+          (items || []).reduce((sum, item) => sum + toMilliUnits(item.quantity), 0),
         );
 
   const activeItem =
-    (items || []).find((i) => toCentiUnits(i.qtyPerCount) > 0) || (items || [])[0];
-  const qtyPerCount = fromCentiUnits(toCentiUnits(activeItem?.qtyPerCount));
+    (items || []).find((i) => toMilliUnits(i.qtyPerCount) > 0) || (items || [])[0];
+  const qtyPerCount = fromMilliUnits(toMilliUnits(activeItem?.qtyPerCount));
 
   const isNotDivisible = false;
 
@@ -350,7 +352,7 @@ export function resolveInitialShipmentSchedule({
     });
 
   const hasStoredQuantities =
-    existing.length > 0 && existing.some((s) => toCentiUnits(s.quantity) > 0);
+    existing.length > 0 && existing.some((s) => toMilliUnits(s.quantity) > 0);
 
   if (hasStoredQuantities) {
     if (totalProductQty <= 0) {
@@ -416,12 +418,12 @@ export function resolveInitialShipmentSchedule({
 
 /**
  * Computes valid cumulative Purchase Contract quantities from the Sales Contract's
- * 2-decimal shipment schedule (excluding preceding allocated quantities and capping at
+ * 3-decimal shipment schedule (excluding preceding allocated quantities and capping at
  * maxAllowedForThisPc).
  *
- * Examples (76 MT across 3 shipments -> [25.33, 25.33, 25.34]):
- * - First PC: [25.33, 50.66, 76]
- * - Second PC after PC1 = 25.33: [25.33, 50.67]
+ * Examples (76 MT across 3 shipments -> [25.333, 25.333, 25.334]):
+ * - First PC: [25.333, 50.666, 76]
+ * - Second PC after PC1 = 25.333: [25.333, 50.667]
  */
 export function getAllowedPurchaseQuantities({
   salesContractQty = 0,
@@ -431,79 +433,79 @@ export function getAllowedPurchaseQuantities({
   maxAllowedForThisPc,
   allowRemainder = false,
 } = {}) {
-  const totalCents = toCentiUnits(salesContractQty ?? 0);
-  const perCountCents = toCentiUnits(qtyPerCount ?? 0);
+  const totalMillis = toMilliUnits(salesContractQty ?? 0);
+  const perCountMillis = toMilliUnits(qtyPerCount ?? 0);
 
-  const activeShipmentCents = (salesShipments || [])
+  const activeShipmentMillis = (salesShipments || [])
     .filter((s) => s && s.status !== "Cancelled")
-    .map((s) => toCentiUnits(s.quantity ?? 0))
-    .filter((c) => c > 0);
+    .map((s) => toMilliUnits(s.quantity ?? 0))
+    .filter((m) => m > 0);
 
-  const shipmentSumCents = activeShipmentCents.reduce((sum, c) => sum + c, 0);
-  let shipmentCentsList = [];
+  const shipmentSumMillis = activeShipmentMillis.reduce((sum, m) => sum + m, 0);
+  let shipmentMillisList = [];
 
   if (
-    activeShipmentCents.length > 0 &&
-    (totalCents <= 0 || shipmentSumCents === totalCents)
+    activeShipmentMillis.length > 0 &&
+    (totalMillis <= 0 || shipmentSumMillis === totalMillis)
   ) {
-    shipmentCentsList = activeShipmentCents;
-  } else if (totalCents > 0 && perCountCents > 0) {
-    shipmentCentsList = distributeShipmentQuantities(
-      fromCentiUnits(totalCents),
-      fromCentiUnits(perCountCents),
+    shipmentMillisList = activeShipmentMillis;
+  } else if (totalMillis > 0 && perCountMillis > 0) {
+    shipmentMillisList = distributeShipmentQuantities(
+      fromMilliUnits(totalMillis),
+      fromMilliUnits(perCountMillis),
       {
         allowRemainder: Boolean(allowRemainder),
         numShipments:
-          activeShipmentCents.length > 0
-            ? activeShipmentCents.length
+          activeShipmentMillis.length > 0
+            ? activeShipmentMillis.length
             : undefined,
       },
     )
-      .map((q) => toCentiUnits(q))
-      .filter((c) => c > 0);
-  } else if (activeShipmentCents.length > 0) {
-    shipmentCentsList = activeShipmentCents;
+      .map((q) => toMilliUnits(q))
+      .filter((m) => m > 0);
+  } else if (activeShipmentMillis.length > 0) {
+    shipmentMillisList = activeShipmentMillis;
   }
 
-  if (shipmentCentsList.length === 0) {
+  if (shipmentMillisList.length === 0) {
     return [];
   }
 
   const hasExplicitMax =
     maxAllowedForThisPc !== undefined && maxAllowedForThisPc !== null;
-  const maxCents = hasExplicitMax
-    ? Math.max(0, toCentiUnits(maxAllowedForThisPc))
+  const maxMillis = hasExplicitMax
+    ? Math.max(0, toMilliUnits(maxAllowedForThisPc))
     : null;
-  if (maxCents !== null && maxCents === 0) {
+  if (maxMillis !== null && maxMillis === 0) {
     return [];
   }
 
-  let toConsumeCents = Math.max(0, toCentiUnits(precedingAllocated ?? 0));
-  const remainingCentsList = [];
+  let toConsumeMillis = Math.max(0, toMilliUnits(precedingAllocated ?? 0));
+  const remainingMillisList = [];
 
-  for (const shipCents of shipmentCentsList) {
-    if (toConsumeCents >= shipCents) {
-      toConsumeCents -= shipCents;
-    } else if (toConsumeCents > 0) {
-      remainingCentsList.push(shipCents - toConsumeCents);
-      toConsumeCents = 0;
+  for (const shipMillis of shipmentMillisList) {
+    if (toConsumeMillis >= shipMillis) {
+      toConsumeMillis -= shipMillis;
+    } else if (toConsumeMillis > 0) {
+      remainingMillisList.push(shipMillis - toConsumeMillis);
+      toConsumeMillis = 0;
     } else {
-      remainingCentsList.push(shipCents);
+      remainingMillisList.push(shipMillis);
     }
   }
 
-  const allowedCents = [];
-  let cumulativeCents = 0;
+  const allowedMillis = [];
+  let cumulativeMillis = 0;
 
-  for (const shipCents of remainingCentsList) {
-    cumulativeCents += shipCents;
-    if (maxCents !== null && cumulativeCents > maxCents) {
+  for (const shipMillis of remainingMillisList) {
+    cumulativeMillis += shipMillis;
+    if (maxMillis !== null && cumulativeMillis > maxMillis) {
       break;
     }
-    if (!allowedCents.includes(cumulativeCents)) {
-      allowedCents.push(cumulativeCents);
+    if (!allowedMillis.includes(cumulativeMillis)) {
+      allowedMillis.push(cumulativeMillis);
     }
   }
 
-  return allowedCents.map((c) => fromCentiUnits(c));
+  return allowedMillis.map((m) => fromMilliUnits(m));
 }

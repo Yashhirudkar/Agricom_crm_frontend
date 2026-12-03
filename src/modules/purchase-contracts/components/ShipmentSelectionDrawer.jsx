@@ -150,7 +150,7 @@ export default function ShipmentSelectionDrawer({
 
       setSelectedAllocations((prev) => ({
         ...prev,
-        [sId]: Number(defaultAllocated.toFixed(2)),
+        [sId]: Number(defaultAllocated.toFixed(3)),
       }));
     }
   };
@@ -239,8 +239,8 @@ export default function ShipmentSelectionDrawer({
               </span>
               <span className="text-sm font-extrabold font-mono">
                 {isOverAllocated
-                  ? `+${(totalAssignedQty - contractItemQty).toFixed(2)} MT`
-                  : `${remainingContractQty.toFixed(2)} MT`}
+                  ? `+${(totalAssignedQty - contractItemQty).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT`
+                  : `${remainingContractQty.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT`}
               </span>
             </div>
           </div>
@@ -348,16 +348,16 @@ export default function ShipmentSelectionDrawer({
                     <div className="flex items-center gap-3 text-[11px]">
                       <div>
                         <span className="text-gray-400 block text-[9px] uppercase font-bold">Total Qty</span>
-                        <span className="font-mono font-bold text-gray-800">{totalShipmentQty.toFixed(2)} MT</span>
+                        <span className="font-mono font-bold text-gray-800">{totalShipmentQty.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT</span>
                       </div>
                       <div className="border-l border-gray-200 pl-3">
                         <span className="text-gray-400 block text-[9px] uppercase font-bold">Allocated</span>
-                        <span className="font-mono font-semibold text-amber-700">{alreadyAllocated.toFixed(2)} MT</span>
+                        <span className="font-mono font-semibold text-amber-700">{alreadyAllocated.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT</span>
                       </div>
                       <div className="border-l border-gray-200 pl-3">
                         <span className="text-gray-400 block text-[9px] uppercase font-bold">Pending</span>
                         <span className={`font-mono font-bold ${availableAllocatable > 0 ? "text-emerald-700" : "text-gray-400"}`}>
-                          {availableAllocatable.toFixed(2)} MT
+                          {availableAllocatable.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT
                         </span>
                       </div>
                     </div>
@@ -368,7 +368,7 @@ export default function ShipmentSelectionDrawer({
                         <span className="text-[10px] font-bold text-[#007aff] uppercase px-1">Allocated MT:</span>
                         <input
                           type="number"
-                          step="0.01"
+                          step="0.001"
                           min="0"
                           max={availableAllocatable || totalShipmentQty}
                           value={currentAllocatedInput === 0 ? "" : currentAllocatedInput}
@@ -408,7 +408,7 @@ export default function ShipmentSelectionDrawer({
             className="px-5 py-2 text-xs font-semibold text-white bg-[#007aff] hover:bg-blue-600 rounded-xl transition-colors shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Check className="h-4 w-4" />
-            <span>Apply Allocations ({Object.keys(selectedAllocations).length} Shipments, {totalAssignedQty.toFixed(2)} MT)</span>
+            <span>Apply Allocations ({Object.keys(selectedAllocations).length} Shipments, {totalAssignedQty.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} MT)</span>
           </button>
         </div>
 

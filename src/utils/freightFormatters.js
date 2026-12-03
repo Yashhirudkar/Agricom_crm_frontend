@@ -1,3 +1,7 @@
+export function toAllCaps(value) {
+  return value === null || value === undefined ? "" : String(value).toUpperCase();
+}
+
 export function normalizeEnquiryShipmentType(shipmentType) {
   if (typeof shipmentType !== "string") return "";
   return shipmentType
