@@ -31,6 +31,11 @@ import PurchaseFinancialSummary from "../components/PurchaseFinancialSummary";
 import BusinessReference from "@/components/common/BusinessReference";
 import { evaluateFreightRequired } from "@/modules/shipments/utils/freightRuleEngine";
 import { getContractTransportMode } from "@/modules/sales-contracts/utils/quantityUtils";
+import {
+  fromCentiUnits,
+  getAllowedPurchaseQuantities,
+  toCentiUnits,
+} from "@/modules/sales-contracts/utils/scheduleUtils";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 
 export default function PurchaseContractWorkspacePage({ contractId, isNew = false }) {
@@ -537,29 +542,52 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
           Number(scShipments.find((s) => Number(s.quantity) > 0)?.quantity) ||
           0;
 
-        const scTotalQty =
-          Number(contract?.salesContract?.totalQuantity) ||
-          scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
-          scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
-          0;
+        const scTotalQty = fromCentiUnits(
+          toCentiUnits(
+            Number(contract?.salesContract?.totalQuantity) ||
+              scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
+              scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
+              0,
+          ),
+        );
 
+        const activePcs = contract?.activePurchaseContracts || [];
         const otherAllocated =
-          (contract?.activePurchaseContracts && contract.activePurchaseContracts.length > 0)
-            ? contract.activePurchaseContracts
-              .filter((p) => Number(p.id) !== Number(contract?.id))
-              .reduce((sum, p) => sum + (Number(p.quantity) || 0), 0)
-            : Number(summary?.allocationSummary?.alreadyAllocatedQty ?? contract?.allocationSummary?.alreadyAllocatedQty ?? 0);
+          activePcs.length > 0
+            ? fromCentiUnits(
+                activePcs
+                  .filter((p) => Number(p.id) !== Number(contract?.id))
+                  .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+              )
+            : fromCentiUnits(
+                toCentiUnits(
+                  summary?.allocationSummary?.alreadyAllocatedQty ??
+                    contract?.allocationSummary?.alreadyAllocatedQty ??
+                    0,
+                ),
+              );
+
+        const precedingAllocated =
+          activePcs.length > 0
+            ? fromCentiUnits(
+                activePcs
+                  .filter((p) =>
+                    contract?.id != null ? Number(p.id) < Number(contract.id) : true,
+                  )
+                  .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+              )
+            : otherAllocated;
 
         const maxAllowedForThisPc = Math.max(
           0,
-          Math.round((scTotalQty - otherAllocated) * 100) / 100
+          fromCentiUnits(toCentiUnits(scTotalQty) - toCentiUnits(otherAllocated)),
         );
 
         const q = Number(form.quantity);
 
-        if (maxAllowedForThisPc > 0 && q > maxAllowedForThisPc + 0.0001) {
+        if (scTotalQty > 0 && q + otherAllocated > scTotalQty + 0.0001) {
           toast.error(
-            `Total Purchase Contract Quantity (${q + otherAllocated} MT) exceeds Sales Contract Quantity (${scTotalQty} MT). Available for this contract: ${maxAllowedForThisPc} MT (Other Purchase Contracts: ${otherAllocated} MT).`,
+            `Total Purchase Contract Quantity (${fromCentiUnits(toCentiUnits(q) + toCentiUnits(otherAllocated))} MT) exceeds Sales Contract Quantity (${scTotalQty} MT). Available for this contract: ${maxAllowedForThisPc} MT (Other Purchase Contracts: ${otherAllocated} MT).`,
           );
           setSaving(false);
           return;
@@ -568,21 +596,21 @@ export default function PurchaseContractWorkspacePage({ contractId, isNew = fals
         const isRailFreight =
           getContractTransportMode(contract?.salesContract || {}) === "RAIL";
 
-        if (isRailFreight) {
-          // Skip exact multiple validation for Rail Freight / Wagon
-        } else if (qtyPerCount > 0) {
-          const rem = q % qtyPerCount;
-          const isMultiple = Math.abs(rem) < 0.0001 || Math.abs(rem - qtyPerCount) < 0.0001;
-          if (!isMultiple) {
-            const allowed = [];
-            const upperLimit = maxAllowedForThisPc > 0 ? maxAllowedForThisPc : scTotalQty;
-            if (upperLimit > 0) {
-              for (let val = qtyPerCount; val <= upperLimit + 0.0001; val += qtyPerCount) {
-                allowed.push(Math.round(val * 100) / 100);
-              }
-            }
+        if (!isRailFreight) {
+          const allowed = getAllowedPurchaseQuantities({
+            salesContractQty: scTotalQty,
+            qtyPerCount,
+            salesShipments: scShipments,
+            precedingAllocated,
+            maxAllowedForThisPc,
+            allowRemainder: false,
+          });
+          if (
+            allowed.length > 0 &&
+            !allowed.some((val) => Math.abs(q - val) < 0.0001)
+          ) {
             toast.error(
-              `Invalid Purchase Quantity. Purchase Contract quantity must be in multiples of the Sales Contract shipment size (${qtyPerCount} MT). Allowed values: ${allowed.join(", ")}`,
+              `Invalid Purchase Quantity. Allowed values: ${allowed.join(", ")} MT`,
             );
             setSaving(false);
             return;

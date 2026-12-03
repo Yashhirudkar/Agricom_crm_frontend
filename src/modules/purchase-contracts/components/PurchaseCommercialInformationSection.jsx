@@ -7,6 +7,11 @@ import { getShipmentTypeShortForm } from "@/modules/sales-contracts/utils/format
 import { formatDateOnly } from "../utils/dateUtils";
 import { evaluateFreightRequired } from "@/modules/shipments/utils/freightRuleEngine";
 import { getContractTransportMode } from "@/modules/sales-contracts/utils/quantityUtils";
+import {
+  fromCentiUnits,
+  getAllowedPurchaseQuantities,
+  toCentiUnits,
+} from "@/modules/sales-contracts/utils/scheduleUtils";
 
 export default function PurchaseCommercialInformationSection({
   contract,
@@ -34,33 +39,62 @@ export default function PurchaseCommercialInformationSection({
     Number(scShipments.find((s) => Number(s.quantity) > 0)?.quantity) ||
     0;
 
-  const scTotalQty =
-    Number(contract?.salesContract?.totalQuantity) ||
-    scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
-    scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
-    0;
+  const scTotalQty = fromCentiUnits(
+    toCentiUnits(
+      Number(contract?.salesContract?.totalQuantity) ||
+        scItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0) ||
+        scShipments.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0) ||
+        0,
+    ),
+  );
 
+  const activePcs = contract?.activePurchaseContracts || [];
   const otherAllocated =
-    (contract?.activePurchaseContracts && contract.activePurchaseContracts.length > 0)
-      ? contract.activePurchaseContracts
-          .filter((p) => Number(p.id) !== Number(contract?.id))
-          .reduce((sum, p) => sum + (Number(p.quantity) || 0), 0)
-      : Number(summary?.allocationSummary?.alreadyAllocatedQty ?? contract?.allocationSummary?.alreadyAllocatedQty ?? 0);
+    activePcs.length > 0
+      ? fromCentiUnits(
+          activePcs
+            .filter((p) => Number(p.id) !== Number(contract?.id))
+            .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+        )
+      : fromCentiUnits(
+          toCentiUnits(
+            summary?.allocationSummary?.alreadyAllocatedQty ??
+              contract?.allocationSummary?.alreadyAllocatedQty ??
+              0,
+          ),
+        );
+
+  const precedingAllocated =
+    activePcs.length > 0
+      ? fromCentiUnits(
+          activePcs
+            .filter((p) =>
+              contract?.id != null ? Number(p.id) < Number(contract.id) : true,
+            )
+            .reduce((sum, p) => sum + toCentiUnits(p.quantity), 0),
+        )
+      : otherAllocated;
 
   const maxAllowedForThisPc = Math.max(
     0,
-    Math.round((scTotalQty - otherAllocated) * 100) / 100
+    fromCentiUnits(toCentiUnits(scTotalQty) - toCentiUnits(otherAllocated)),
   );
 
-  const allowedQuantities = [];
-  if (qtyPerCount > 0 && maxAllowedForThisPc > 0) {
-    for (let q = qtyPerCount; q <= maxAllowedForThisPc + 0.0001; q += qtyPerCount) {
-      allowedQuantities.push(Math.round(q * 100) / 100);
-    }
-  }
+  const allowedQuantities = isRailFreight
+    ? []
+    : getAllowedPurchaseQuantities({
+        salesContractQty: scTotalQty,
+        qtyPerCount,
+        salesShipments: scShipments,
+        precedingAllocated,
+        maxAllowedForThisPc,
+        allowRemainder: false,
+      });
+
+  const allowedQuantitiesKey = allowedQuantities.join(",");
 
   const validateQty = (val) => {
-    if (!val || isManual || qtyPerCount <= 0) {
+    if (!val || isManual || (qtyPerCount <= 0 && allowedQuantities.length === 0)) {
       setQtyError("");
       return;
     }
@@ -69,18 +103,20 @@ export default function PurchaseCommercialInformationSection({
       setQtyError("Quantity must be greater than 0");
       return;
     }
-    const rem = q % qtyPerCount;
-    const isMultiple = Math.abs(rem) < 0.0001 || Math.abs(rem - qtyPerCount) < 0.0001;
-    if (!isRailFreight && !isMultiple) {
-      setQtyError(
-        `Must be in multiples of ${qtyPerCount} MT${allowedQuantities.length > 0 ? ` (${allowedQuantities.join(", ")})` : ""}`,
-      );
-    } else if (maxAllowedForThisPc > 0 && q > maxAllowedForThisPc + 0.0001) {
+    if (scTotalQty > 0 && q + otherAllocated > scTotalQty + 0.0001) {
       setQtyError(
         `Exceeds available quantity (${maxAllowedForThisPc} MT). Other Purchase Contracts: ${otherAllocated} MT (SC Total: ${scTotalQty} MT).`,
       );
     } else if (scTotalQty > 0 && q > scTotalQty + 0.0001) {
       setQtyError(`Exceeds Sales Contract total (${scTotalQty} MT)`);
+    } else if (
+      !isRailFreight &&
+      allowedQuantities.length > 0 &&
+      !allowedQuantities.some((allowedVal) => Math.abs(q - allowedVal) < 0.0001)
+    ) {
+      setQtyError(
+        `Invalid quantity. Allowed values: ${allowedQuantities.join(", ")} MT`,
+      );
     } else {
       setQtyError("");
     }
@@ -90,7 +126,7 @@ export default function PurchaseCommercialInformationSection({
     if (form.quantity) {
       validateQty(form.quantity);
     }
-  }, [maxAllowedForThisPc, qtyPerCount, form.quantity, isRailFreight]);
+  }, [maxAllowedForThisPc, qtyPerCount, form.quantity, isRailFreight, allowedQuantitiesKey]);
   const contractType = isManual ? "MTT" : (contract?.salesContract?.contractType || "Import");
   const brokerRoleId = contractType.toLowerCase() === "export"
     ? masters?.domesticBrokerRoleId
@@ -290,8 +326,8 @@ export default function PurchaseCommercialInformationSection({
               <>
                 <input
                   type="number"
-                  step={!isManual && !isRailFreight && qtyPerCount > 0 ? qtyPerCount : "0.01"}
-                  min={!isManual && !isRailFreight && qtyPerCount > 0 ? qtyPerCount : undefined}
+                  step="0.01"
+                  min={!isManual && !isRailFreight && allowedQuantities.length > 0 ? allowedQuantities[0] : undefined}
                   max={!isManual && maxAllowedForThisPc > 0 ? maxAllowedForThisPc : undefined}
                   value={form.quantity ?? ""}
                   onChange={(e) => {
@@ -306,14 +342,14 @@ export default function PurchaseCommercialInformationSection({
                     validateQty(val);
                   }}
                   onBlur={(e) => validateQty(e.target.value)}
-                  placeholder={!isManual && !isRailFreight && qtyPerCount > 0 ? `Multiples of ${qtyPerCount}` : "e.g. 200"}
+                  placeholder={!isManual && !isRailFreight && allowedQuantities.length > 0 ? `Allowed: ${allowedQuantities.join(", ")}` : "e.g. 200"}
                   className={`${inp} ${qtyError ? "border-rose-400 focus:border-rose-500 focus:ring-rose-200" : ""} font-bold text-gray-900 tabular-nums`}
                 />
                 {qtyError ? (
                   <p className="mt-1 text-[11px] text-rose-600 font-medium">{qtyError}</p>
-                ) : (!isManual && !isRailFreight && qtyPerCount > 0 && allowedQuantities.length > 0) ? (
+                ) : (!isManual && !isRailFreight && allowedQuantities.length > 0) ? (
                   <p className="mt-1 text-[10px] text-gray-500 font-medium">
-                    Multiples of {qtyPerCount} MT (Allowed: {allowedQuantities.join(", ")}{otherAllocated > 0 ? ` · Max Available: ${maxAllowedForThisPc} MT` : ""})
+                    Allowed: {allowedQuantities.join(", ")} MT{otherAllocated > 0 ? ` · Max Available: ${maxAllowedForThisPc} MT` : ""}
                   </p>
                 ) : (!isManual && maxAllowedForThisPc <= 0 && scTotalQty > 0) ? (
                   <p className="mt-1 text-[10px] text-rose-600 font-medium">

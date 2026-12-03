@@ -1,9 +1,9 @@
 "use client";
-import React from "react";
-import { Package, Plus, Trash2, AlertTriangle } from "lucide-react";
+import React, { useState } from "react";
+import { Package, Plus, Trash2 } from "lucide-react";
 import { cleanNumberValue, formatInputVal, formatNumberDisplay } from "../utils/formatUtils";
-import { isDivisible } from "../utils/scheduleUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
+import { formatShipmentQtyTwoDecimals, fromCentiUnits, toCentiUnits } from "../utils/scheduleUtils";
 
 function getCurrencySymbol(code) {
   if (!code) return "";
@@ -60,6 +60,7 @@ function ItemField({ label, children, required, isView }) {
 }
 
 export default function ItemsTable({ form, setForm, errors, masters, isView }) {
+  const [editingFieldKey, setEditingFieldKey] = useState(null);
   const items = form.items || [];
   const currency = form.currencyCode || "";
   const currencySymbol = getCurrencySymbol(currency);
@@ -67,7 +68,6 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
   const inputClass = `${selectClass} disabled:bg-gray-50`;
 
   const modeStr = String(form.originTransportMode || form.destinationTransportMode || form.transportMode || "").toLowerCase();
-  const isRailFreight = getContractTransportMode(form) === "RAIL";
   const isSeaFreight =
     modeStr !== "road" &&
     modeStr !== "truck" &&
@@ -82,23 +82,55 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
     setForm(f => {
       const next = [...(f.items || [])];
       next[idx] = { ...next[idx], [field]: value };
-      const qty = parseFloat(field === "quantity" ? value : next[idx].quantity) || 0;
+      const rawQty = field === "quantity" ? value : next[idx].quantity;
+      const qty =
+        rawQty === "" || rawQty === null || rawQty === undefined
+          ? 0
+          : fromCentiUnits(toCentiUnits(rawQty));
       const price = parseFloat(field === "unitPrice" ? value : next[idx].unitPrice) || 0;
       next[idx].amount = parseFloat((qty * price).toFixed(2));
       return { ...f, items: next };
     });
   };
-  const totalQty = items.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
+  const totalQtyCents = items.reduce((sum, item) => sum + toCentiUnits(item.quantity), 0);
+  const totalQty = fromCentiUnits(totalQtyCents);
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
 
-  const numberField = (item, idx, field, placeholder, step = "any") => (
-    <input
-      type="number" min="0" step={step} value={formatInputVal(item[field])}
-      onChange={e => updateItem(idx, field, e.target.value)}
-      onBlur={() => updateItem(idx, field, cleanNumberValue(item[field]))}
-      disabled={isView} className={inputClass} placeholder={placeholder}
-    />
-  );
+  const numberField = (item, idx, field, placeholder, step = "any") => {
+    const isQuantityField = field === "qtyPerCount" || field === "quantity";
+    const fieldKey = `${idx}_${field}`;
+    const isFocused = editingFieldKey === fieldKey;
+    const rawVal = item[field];
+    const displayValue = isQuantityField
+      ? (isFocused ? (rawVal ?? "") : formatShipmentQtyTwoDecimals(rawVal))
+      : formatInputVal(rawVal);
+
+    return (
+      <input
+        type="number"
+        min="0"
+        step={step}
+        value={displayValue}
+        onFocus={() => setEditingFieldKey(fieldKey)}
+        onChange={e => updateItem(idx, field, e.target.value)}
+        onBlur={() => {
+          setEditingFieldKey(null);
+          if (isQuantityField) {
+            if (rawVal === "" || rawVal === null || rawVal === undefined) {
+              updateItem(idx, field, "");
+            } else {
+              updateItem(idx, field, fromCentiUnits(toCentiUnits(rawVal)));
+            }
+          } else {
+            updateItem(idx, field, cleanNumberValue(rawVal));
+          }
+        }}
+        disabled={isView}
+        className={inputClass}
+        placeholder={placeholder}
+      />
+    );
+  };
 
   return (
     <div className="overflow-hidden bg-white border border-gray-100 shadow-xs rounded-2xl">
@@ -110,7 +142,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
           <div>
             <h2 className="text-sm font-bold text-gray-900">Product Items</h2>
             <p className="text-[10px] text-gray-400">
-              {items.length} item{items.length !== 1 ? "s" : ""} · Total: {formatNumberDisplay(totalQty)} MT · {currency && <span className="font-semibold">{currencySymbol}</span>}{formatNumberDisplay(totalAmount)}
+              {items.length} item{items.length !== 1 ? "s" : ""} · Total: {formatNumberDisplay(totalQty, 2, 2)} MT · {currency && <span className="font-semibold">{currencySymbol}</span>}{formatNumberDisplay(totalAmount)}
             </p>
           </div>
         </div>
@@ -125,9 +157,6 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
         <div className="p-4 space-y-3">
           {items.map((item, idx) => {
             const markingOptions = getMarkingOptions(masters?.markingTypes, item.marking);
-            const invalidQty = isRailFreight
-              ? false
-              : parseFloat(item.quantity) > 0 && parseFloat(item.qtyPerCount) > 0 && !isDivisible(item.quantity, item.qtyPerCount);
             return (
               <div key={item.id || idx} className="p-3 border border-gray-100 rounded-xl bg-gray-50/40">
                 <div className="flex items-center justify-between mb-3">
@@ -157,7 +186,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
                     </ItemField>
                   )}
                   <ItemField label="Qty Per Count" required isView={isView}>{numberField(item, idx, "qtyPerCount", "0")}</ItemField>
-                  <ItemField label="Qty (MT)" required isView={isView}>{numberField(item, idx, "quantity", "0", "1")}</ItemField>
+                  <ItemField label="Qty (MT)" required isView={isView}>{numberField(item, idx, "quantity", "0")}</ItemField>
                   <ItemField label="Unit Price" required isView={isView}>{numberField(item, idx, "unitPrice", "0", "0.01")}</ItemField>
                   <ItemField label="Marking" isView={isView}>
                     <select
@@ -179,12 +208,11 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
                   <span className="mr-2 font-semibold text-gray-500">Amount:</span>
                   <span className="font-bold text-gray-800 tabular-nums">{currency && <span className="mr-1 text-[10px]">{currencySymbol}</span>}{formatNumberDisplay(item.amount)}</span>
                 </div>
-                {invalidQty && <div className="flex items-center gap-1.5 mt-2 text-[11px] font-bold text-red-600"><AlertTriangle className="w-3.5 h-3.5" /> Product Quantity ({item.quantity} MT) must be an exact multiple of Qty Per Count ({item.qtyPerCount} MT).</div>}
               </div>
             );
           })}
           <div className="flex justify-end gap-6 px-2 pt-2 text-xs font-semibold text-gray-600 border-t border-gray-100">
-            <span>Total Qty: <b className="text-gray-900">{formatNumberDisplay(totalQty)} MT</b></span>
+            <span>Total Qty: <b className="text-gray-900">{formatNumberDisplay(totalQty, 2, 2)} MT</b></span>
             <span>Total Amount: <b className="text-gray-900">{currency && currencySymbol}{formatNumberDisplay(totalAmount)}</b></span>
           </div>
         </div>

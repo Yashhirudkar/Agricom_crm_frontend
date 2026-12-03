@@ -31,13 +31,15 @@ export const formatInputVal = (val) => {
  * If whole integer: 1936 -> "1,936" (no .00)
  * If decimal: 1936.5 -> "1,936.5", 1936.75 -> "1,936.75"
  */
-export const formatNumberDisplay = (val, maxDecimals = 2) => {
-  if (val === null || val === undefined || val === "") return "0";
+export const formatNumberDisplay = (val, maxDecimals = 2, minDecimals = 0) => {
+  if (val === null || val === undefined || val === "") {
+    return minDecimals > 0 ? Number(0).toFixed(minDecimals) : "0";
+  }
   const num = Number(val);
   if (isNaN(num)) return String(val);
   return num.toLocaleString("en-IN", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: maxDecimals,
+    minimumFractionDigits: minDecimals,
+    maximumFractionDigits: Math.max(maxDecimals, minDecimals),
   });
 };
 
