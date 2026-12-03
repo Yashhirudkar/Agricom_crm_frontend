@@ -66,6 +66,10 @@ export default function ExportInvoicePrintDocument({
     /SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(
       `${invoice.carriageBy || ""} ${invoice.metadata?.shipmentMode || ""}`,
     );
+  const combinedVesselVoyage =
+    invoice.metadata?.vesselVoyageName ||
+    invoice.vesselVoyageName ||
+    "";
   const vesselName =
     invoice.metadata?.vessel ||
     invoice.vessel ||
@@ -74,7 +78,9 @@ export default function ExportInvoicePrintDocument({
     invoice.metadata?.voyage ||
     invoice.voyage ||
     "";
-  const vesselVoyageText = [vesselName, voyageNumber].filter(Boolean).join(" / ");
+  const vesselVoyageText =
+    combinedVesselVoyage ||
+    [vesselName, voyageNumber].filter(Boolean).join(" / ");
   const carriageByDisplay =
     invoice.carriageBy ||
     (isShipMovement ? "SHIP" : "ROAD");

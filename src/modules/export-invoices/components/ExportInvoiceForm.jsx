@@ -131,14 +131,12 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     countryOfFinalDestination: initialData?.countryOfFinalDestination || "",
     termsOfDeliveryPayment: initialData?.termsOfDeliveryPayment || "",
     carriageBy: initialData?.carriageBy || "ROAD",
-    vesselName:
-      initialData?.vessel ||
-      initialData?.metadata?.vessel ||
-      "",
-    voyageNumber:
-      initialData?.voyage ||
-      initialData?.metadata?.voyage ||
-      "",
+    vesselVoyageName:
+      initialData?.metadata?.vesselVoyageName ||
+      [
+        initialData?.vessel || initialData?.metadata?.vessel,
+        initialData?.voyage || initialData?.metadata?.voyage,
+      ].filter((value) => value && String(value).trim()).join(" / "),
     placeOfReceiptByPreCarrier:
       initialData?.placeOfReceiptByPreCarrier ||
       initialData?.metadata?.placeOfReceiptByPreCarrier ||
@@ -449,8 +447,9 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       remarks: formData.remarks || null,
       metadata: {
         ...(initialData?.metadata || {}),
-        vessel: formData.vesselName || "",
-        voyage: formData.voyageNumber || "",
+        vesselVoyageName: formData.vesselVoyageName || "",
+        vessel: formData.vesselVoyageName || "",
+        voyage: "",
         placeOfReceiptByPreCarrier: formData.placeOfReceiptByPreCarrier || "",
         ...(formData.businessReference || initialData?.businessReference
           ? {
@@ -1187,24 +1186,14 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
           {/* Section 5: Mode-specific carrier details */}
           <div className="p-3 bg-slate-50/70 rounded-xl border border-dashed border-gray-300 space-y-2">
            {/SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(formData.carriageBy || "") ? (
-             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+             <div className="grid grid-cols-1 gap-3">
                <div>
-                 <label className="block text-[10px] font-semibold text-gray-600 mb-1">Vessel Name</label>
+                 <label className="block text-[10px] font-semibold text-gray-600 mb-1">Vessel / Voyage Name</label>
                  <input
                    type="text"
-                   value={formData.vesselName || ""}
-                   onChange={(e) => setFormData((prev) => ({ ...prev, vesselName: e.target.value }))}
-                   placeholder="Enter vessel name"
-                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
-                 />
-               </div>
-               <div>
-                 <label className="block text-[10px] font-semibold text-gray-600 mb-1">Voyage Number</label>
-                 <input
-                   type="text"
-                   value={formData.voyageNumber || ""}
-                   onChange={(e) => setFormData((prev) => ({ ...prev, voyageNumber: e.target.value }))}
-                   placeholder="Enter voyage number"
+                   value={formData.vesselVoyageName || ""}
+                   onChange={(e) => setFormData((prev) => ({ ...prev, vesselVoyageName: e.target.value }))}
+                   placeholder="Enter vessel / voyage name"
                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white"
                  />
                </div>
