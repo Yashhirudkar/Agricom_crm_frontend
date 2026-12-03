@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { Search, X, RotateCcw, Rocket, Loader2, Receipt } from "lucide-react";
+import { Search, X, RotateCcw, Rocket, Loader2, Receipt, ClipboardList } from "lucide-react";
 
 export default function ShipmentsFilter({
   filters,
@@ -12,6 +12,9 @@ export default function ShipmentsFilter({
   onGenerateInvoice,
   canGenerateInvoice = true,
   generateInvoiceDisabledReason = "",
+  onGeneratePackingList,
+  canGeneratePackingList = true,
+  generatePackingListDisabledReason = "",
   isExecutingBulk = false,
   onDeselect,
   activeTab = "pending",
@@ -77,26 +80,45 @@ export default function ShipmentsFilter({
             </div>
           )}
 
-          {/* Manual Combined Export Invoice Selection Action (Executed / Stuffing List) */}
+          {/* Manual Combined Export Invoice & Packing List Selection Actions */}
           {selectedShipments.length > 0 &&
             activeTab === "executed" &&
-            onGenerateInvoice && (
+            (onGenerateInvoice || onGeneratePackingList) && (
               <div className="flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-200">
-                <button
-                  type="button"
-                  onClick={onGenerateInvoice}
-                  disabled={!canGenerateInvoice}
-                  className="px-2.5 md:px-3 h-8 md:h-9 lg:h-10 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg lg:rounded-xl text-[11px] lg:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm whitespace-nowrap"
-                  title={
-                    canGenerateInvoice
-                      ? "Generate Export Invoice for selected stuffing executions"
-                      : generateInvoiceDisabledReason ||
-                        "Select compatible stuffing executions to generate Export Invoice"
-                  }
-                >
-                  <Receipt className="h-3.5 w-3.5" />
-                  <span>Generate Invoice ({selectedShipments.length})</span>
-                </button>
+                {onGenerateInvoice && (
+                  <button
+                    type="button"
+                    onClick={onGenerateInvoice}
+                    disabled={!canGenerateInvoice}
+                    className="px-2.5 md:px-3 h-8 md:h-9 lg:h-10 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg lg:rounded-xl text-[11px] lg:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm whitespace-nowrap"
+                    title={
+                      canGenerateInvoice
+                        ? "Generate Export Invoice for selected stuffing executions"
+                        : generateInvoiceDisabledReason ||
+                          "Select compatible stuffing executions to generate Export Invoice"
+                    }
+                  >
+                    <Receipt className="h-3.5 w-3.5" />
+                    <span>Generate Invoice ({selectedShipments.length})</span>
+                  </button>
+                )}
+                {onGeneratePackingList && (
+                  <button
+                    type="button"
+                    onClick={onGeneratePackingList}
+                    disabled={!canGeneratePackingList}
+                    className="px-2.5 md:px-3 h-8 md:h-9 lg:h-10 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg lg:rounded-xl text-[11px] lg:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm whitespace-nowrap"
+                    title={
+                      canGeneratePackingList
+                        ? "Generate Packing List for selected stuffing executions"
+                        : generatePackingListDisabledReason ||
+                          "Select compatible stuffing executions to generate Packing List"
+                    }
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    <span>Generate Packing List ({selectedShipments.length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onDeselect}

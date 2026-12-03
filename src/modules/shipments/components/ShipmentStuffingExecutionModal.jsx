@@ -11,6 +11,7 @@ import {
   Check,
   Rocket,
   Receipt,
+  ClipboardList,
   FileText,
   Layers,
   Truck,
@@ -46,6 +47,7 @@ import {
   Lock,
 } from "lucide-react";
 import { shipmentsApi } from "../services/shipmentsApi";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useCurrencyMaster } from "@/modules/enquiries/hooks/useCurrencyMaster";
 import {
   formatMtWeightDigits,
@@ -810,6 +812,12 @@ export default function ShipmentStuffingExecutionModal({
   const [executionStatus, setExecutionStatus] = useState("Draft");
   const [stuffingGroupId, setStuffingGroupId] = useState(null);
   const [existingGroupInvoice, setExistingGroupInvoice] = useState(null);
+  const [existingPackingList, setExistingPackingList] = useState(null);
+  const { hasAnyPermission } = usePermissions();
+  const canGenerateOrViewPackingList = hasAnyPermission([
+    "packing_list:create",
+    "packing_list:view",
+  ]);
 
   const existingStuffingRecord = autoData?.existingStuffing || primaryShipment?.stuffingExecution || null;
   const isExecutionCompleted = isMultiShipmentMode
@@ -877,6 +885,20 @@ export default function ShipmentStuffingExecutionModal({
             }
           : null,
       );
+      setExistingPackingList(
+        currentPrimaryShipment?.packingListId ||
+          currentPrimaryShipment?.stuffingGroupPackingListId
+          ? {
+              id:
+                currentPrimaryShipment.packingListId ||
+                currentPrimaryShipment.stuffingGroupPackingListId,
+              packingListNumber:
+                currentPrimaryShipment.packingListNumber ||
+                currentPrimaryShipment.stuffingGroupPackingListNumber ||
+                null,
+            }
+          : null,
+      );
       setDowntimes([]);
       setCustomDowntimeReasons([]);
       setLoading(true);
@@ -919,6 +941,12 @@ export default function ShipmentStuffingExecutionModal({
             setExistingGroupInvoice({
               id: data.existingExportInvoiceId,
               invoiceNumber: data.existingExportInvoiceNumber || null,
+            });
+          }
+          if (data.existingPackingListId) {
+            setExistingPackingList({
+              id: data.existingPackingListId,
+              packingListNumber: data.existingPackingListNumber || null,
             });
           }
           const mergedAuto = {
@@ -3132,6 +3160,50 @@ export default function ShipmentStuffingExecutionModal({
                   : "Generate Invoice"}
               </span>
             </button>
+
+            {/* GENERATE / VIEW PACKING LIST */}
+            {canGenerateOrViewPackingList && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (existingPackingList?.id) {
+                    router.push(
+                      `/documents/packing-lists/${existingPackingList.id}`,
+                    );
+                  } else if (isMultiShipmentMode) {
+                    if (stuffingGroupId) {
+                      router.push(
+                        `/documents/packing-lists/new?stuffingGroupId=${stuffingGroupId}`,
+                      );
+                    } else {
+                      router.push(
+                        `/documents/packing-lists/new?shipmentIds=${targetShipmentIds.join(",")}`,
+                      );
+                    }
+                  } else {
+                    router.push(
+                      `/documents/packing-lists/new?shipmentId=${shipment.id}`,
+                    );
+                  }
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-50 border border-indigo-300 text-indigo-800 hover:bg-indigo-100 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                title={
+                  existingPackingList?.id
+                    ? `Open Packing List (${existingPackingList.packingListNumber || "#" + existingPackingList.id})`
+                    : "Generate Packing List from this execution"
+                }
+              >
+                <ClipboardList className="h-3.5 w-3.5 text-indigo-600" />
+                <span>
+                  {existingPackingList?.id
+                    ? isMultiShipmentMode
+                      ? "View Combined Packing List"
+                      : "View Packing List"
+                    : "Generate Packing List"}
+                </span>
+              </button>
+            )}
 
             {/* SAVE AS DRAFT */}
             {!isReadOnly && (

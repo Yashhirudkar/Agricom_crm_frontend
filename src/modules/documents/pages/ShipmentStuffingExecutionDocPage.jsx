@@ -12,10 +12,11 @@ import ShipmentStuffingExecutionModal from "@/modules/shipments/components/Shipm
 import ContractViewModal from "@/modules/sales-contracts/components/ContractViewModal";
 import Pagination from "@/components/common/Pagination";
 import { usePermissions } from "@/hooks/usePermissions";
+import { validateCombinedSelection } from "../utils/stuffingInvoiceSelection";
 import {
-  isRowEligibleForInvoiceSelection,
-  validateCombinedSelection,
-} from "../utils/stuffingInvoiceSelection";
+  isRowEligibleForDocumentSelection,
+  validateCombinedPackingListSelection,
+} from "../utils/stuffingPackingListSelection";
 
 export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) {
   const router = useRouter();
@@ -127,6 +128,13 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
     [selectedShipmentObjects],
   );
 
+  const packingListSelectionValidation = useMemo(
+    () => validateCombinedPackingListSelection(selectedShipmentObjects),
+    [selectedShipmentObjects],
+  );
+
+  const canCreatePackingList = hasPermission("packing_list:create");
+
   const handleGenerateCombinedInvoice = () => {
     const selectedObjs =
       selectedShipmentObjects.length === selectedShipments.length
@@ -158,6 +166,39 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
 
     router.push(
       `/documents/export-invoices/new?stuffingIds=${validation.stuffingIds.join(",")}`,
+    );
+  };
+
+  const handleGenerateCombinedPackingList = () => {
+    const selectedObjs =
+      selectedShipmentObjects.length === selectedShipments.length
+        ? selectedShipmentObjects
+        : shipments.filter((s) => selectedShipments.includes(s.id));
+
+    if (selectedObjs.length === 0) return;
+
+    const validation = validateCombinedPackingListSelection(selectedObjs);
+    if (!validation.valid) {
+      if (validation.message) {
+        showSelectionValidationError(validation.message);
+      }
+      return;
+    }
+
+    if (selectedObjs.length === 1) {
+      const single = selectedObjs[0];
+      if (single.stuffingGroupId) {
+        router.push(
+          `/documents/packing-lists/new?stuffingGroupId=${single.stuffingGroupId}`,
+        );
+      } else {
+        router.push(`/documents/packing-lists/new?shipmentId=${single.id}`);
+      }
+      return;
+    }
+
+    router.push(
+      `/documents/packing-lists/new?stuffingIds=${validation.stuffingIds.join(",")}`,
     );
   };
 
@@ -235,7 +276,7 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
         setSelectedShipments((prevIds) =>
           prevIds.filter((id) => {
             const fresh = freshById.get(Number(id));
-            return fresh ? isRowEligibleForInvoiceSelection(fresh) : true;
+            return fresh ? isRowEligibleForDocumentSelection(fresh) : true;
           }),
         );
         setSelectedShipmentDetailsById((prevDetails) => {
@@ -245,7 +286,7 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
           for (const row of freshRows) {
             const rId = Number(row?.id);
             if (rId && nextDetails[rId]) {
-              if (!isRowEligibleForInvoiceSelection(row)) {
+              if (!isRowEligibleForDocumentSelection(row)) {
                 delete nextDetails[rId];
               } else {
                 nextDetails[rId] = row;
@@ -397,6 +438,13 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
             onGenerateInvoice={handleGenerateCombinedInvoice}
             canGenerateInvoice={invoiceSelectionValidation.valid}
             generateInvoiceDisabledReason={invoiceSelectionValidation.message || ""}
+            onGeneratePackingList={
+              canCreatePackingList ? handleGenerateCombinedPackingList : undefined
+            }
+            canGeneratePackingList={packingListSelectionValidation.valid}
+            generatePackingListDisabledReason={
+              packingListSelectionValidation.message || ""
+            }
             onDeselect={() => updateSelectedShipments([])}
           />
         </div>
