@@ -11,9 +11,9 @@ import {
 } from "../services/locationProvider";
 import { portsApi } from "@/api/ports.api";
 import {
-  getPortMasterCountryOptions,
   getPortLocationSelectOptions,
 } from "@/modules/logistics/utils/portMasterLocations";
+import { getAllCountryOptions, normalizeCountryName } from "@/lib/countryUtils";
 import { getShipmentTypeShortForm } from "../utils/formatUtils";
 
 function findLocationOption(options, value) {
@@ -164,11 +164,42 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   const [stationNameDraft, setStationNameDraft] = useState("");
   const [stationCodeDraft, setStationCodeDraft] = useState("");
   const [stationSaving, setStationSaving] = useState(false);
+  const masterCountries = masters?.countries;
 
-  const countryOptions = useMemo(
-    () => getPortMasterCountryOptions(portMasterRecords),
-    [portMasterRecords],
-  );
+  const countryOptions = useMemo(() => {
+    const optionsByName = new Map();
+
+    getAllCountryOptions().forEach((country) => {
+      optionsByName.set(country.label.toLowerCase(), {
+        value: country.label,
+        label: country.label,
+      });
+    });
+
+    (Array.isArray(masterCountries) ? masterCountries : []).forEach((country) => {
+      const name = String(country?.name || country?.country_name || "").trim();
+      if (!name) return;
+      const canonicalName = normalizeCountryName(name) || name;
+      optionsByName.set(canonicalName.toLowerCase(), {
+        value: canonicalName,
+        label: canonicalName,
+      });
+    });
+
+    portMasterRecords.forEach((record) => {
+      const name = String(record?.countryName || "").trim();
+      if (!name) return;
+      const canonicalName = normalizeCountryName(name) || name;
+      optionsByName.set(canonicalName.toLowerCase(), {
+        value: canonicalName,
+        label: canonicalName,
+      });
+    });
+
+    return [...optionsByName.values()].sort((a, b) =>
+      a.label.localeCompare(b.label),
+    );
+  }, [masterCountries, portMasterRecords]);
   const originCountry = findLocationOption(countryOptions, form.originCountry)?.value;
   const destinationCountry = findLocationOption(
     countryOptions,
@@ -513,9 +544,7 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                     value={findLocationOption(countryOptions, form.originCountry)}
                     onChange={(option) => handleLocationCountryChange("originCountry", option?.value)}
                     options={countryOptions}
-                    placeholder={locationsError || (locationsLoading ? "Loading countries..." : "Select country")}
-                    isLoading={locationsLoading}
-                    isDisabled={Boolean(locationsError)}
+                    placeholder="Select country"
                     isSearchable
                     isClearable
                     styles={selectStyles}
@@ -768,9 +797,7 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                     value={findLocationOption(countryOptions, form.destinationCountry)}
                     onChange={(option) => handleLocationCountryChange("destinationCountry", option?.value)}
                     options={countryOptions}
-                    placeholder={locationsError || (locationsLoading ? "Loading countries..." : "Select country")}
-                    isLoading={locationsLoading}
-                    isDisabled={Boolean(locationsError)}
+                    placeholder="Select country"
                     isSearchable
                     isClearable
                     styles={selectStyles}
