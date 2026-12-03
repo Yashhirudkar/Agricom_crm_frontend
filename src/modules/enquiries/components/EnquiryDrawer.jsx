@@ -1665,7 +1665,7 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
                   <div className="h-6 w-6 rounded-md bg-indigo-50 border border-indigo-100 flex items-center justify-center">
                     <Route className="h-3.5 w-3.5 text-indigo-600" />
                   </div>
-                  <h3 className="text-xs font-bold text-gray-800 tracking-tight">Transport Details</h3>
+                  <h3 className="text-xs font-bold text-gray-800 tracking-tight">Transport Details </h3>
                 </div>
                 <div className="p-5">
                   <TransportDetailsGrid
