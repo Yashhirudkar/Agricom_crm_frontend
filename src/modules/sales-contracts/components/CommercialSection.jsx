@@ -164,6 +164,17 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   const [stationNameDraft, setStationNameDraft] = useState("");
   const [stationCodeDraft, setStationCodeDraft] = useState("");
   const [stationSaving, setStationSaving] = useState(false);
+
+  const countryOptions = useMemo(
+    () => getPortMasterCountryOptions(portMasterRecords),
+    [portMasterRecords],
+  );
+  const originCountry = findLocationOption(countryOptions, form.originCountry)?.value;
+  const destinationCountry = findLocationOption(
+    countryOptions,
+    form.destinationCountry,
+  )?.value;
+
   useEffect(() => {
     let active = true;
     portsApi.getLocationOptions()
@@ -184,24 +195,24 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
   }, []);
 
   useEffect(() => {
-    if (originTransportMode !== "rail" || !form.originCountry) return undefined;
+    if (originTransportMode !== "rail" || !originCountry) return undefined;
 
     let active = true;
-    portsApi.getRailwayStations(form.originCountry)
+    portsApi.getRailwayStations(originCountry)
       .then((response) => {
         if (!Array.isArray(response?.data)) {
           throw new Error("Railway station response is invalid");
         }
         if (active) {
           setRailwayStations(response.data);
-          setRailwayStationsCountry(form.originCountry);
+          setRailwayStationsCountry(originCountry);
         }
       })
       .catch((error) => {
         console.error("Failed to load railway stations", error);
         if (active) {
           setRailwayStations([]);
-          setRailwayStationsCountry(form.originCountry);
+          setRailwayStationsCountry(originCountry);
           toast.error(error?.response?.data?.message || "Unable to load railway stations.");
         }
       });
@@ -209,14 +220,14 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
     return () => {
       active = false;
     };
-  }, [originTransportMode, form.originCountry]);
+  }, [originTransportMode, originCountry]);
 
   useEffect(() => {
-    if (originTransportMode === "rail" || !form.originCountry) return undefined;
+    if (originTransportMode === "rail" || !originCountry) return undefined;
 
     let active = true;
-    const key = `${form.originCountry.toLowerCase()}:${originTransportMode}`;
-    portsApi.getContractTransportLocations(form.originCountry, originTransportMode)
+    const key = `${originCountry.toLowerCase()}:${originTransportMode}`;
+    portsApi.getContractTransportLocations(originCountry, originTransportMode)
       .then((response) => {
         if (!Array.isArray(response?.data)) {
           throw new Error("Origin transport location response is invalid");
@@ -232,14 +243,16 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
       });
 
     return () => { active = false; };
-  }, [originTransportMode, form.originCountry]);
+  }, [originTransportMode, originCountry]);
 
   useEffect(() => {
-    if (!form.destinationCountry) return undefined;
+    if (destinationSelectionMode === "enquiry" || !destinationCountry) {
+      return undefined;
+    }
 
     let active = true;
-    const key = `${form.destinationCountry.toLowerCase()}:${destTransportMode}`;
-    portsApi.getContractTransportLocations(form.destinationCountry, destTransportMode)
+    const key = `${destinationCountry.toLowerCase()}:${destTransportMode}`;
+    portsApi.getContractTransportLocations(destinationCountry, destTransportMode)
       .then((response) => {
         if (!Array.isArray(response?.data)) {
           throw new Error("Destination transport location response is invalid");
@@ -255,12 +268,7 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
       });
 
     return () => { active = false; };
-  }, [destTransportMode, form.destinationCountry]);
-
-  const countryOptions = useMemo(
-    () => getPortMasterCountryOptions(portMasterRecords),
-    [portMasterRecords],
-  );
+  }, [destTransportMode, destinationCountry, destinationSelectionMode]);
   const originOptions = useMemo(
     () => {
       const baseOptions = getPortLocationSelectOptions(portMasterRecords, form.originCountry, originTransportMode);
@@ -466,7 +474,11 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
               Origin / Shipment
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr] gap-3">
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${
+              originTransportMode === "rail"
+                ? "lg:grid-cols-[1fr_1fr_minmax(0,1.5fr)_minmax(110px,0.8fr)]"
+                : "lg:grid-cols-[1fr_1fr_1.4fr]"
+            }`}>
               <div>
                 <label className={lbl}>Transport Mode</label>
                 <div className="relative">
@@ -520,9 +532,7 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                 </label>
                 {isView ? (
                   <div className={`${inp} text-gray-700`}>
-                    {form.originLocationName
-                      ? `${form.originLocationName}${originTransportMode === "rail" && form.originStationCode ? ` (${form.originStationCode})` : ""}`
-                      : "—"}
+                    {form.originLocationName || "—"}
                   </div>
                 ) : originTransportMode === "rail" ? (
                   <CreatableSelect
@@ -641,6 +651,30 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
                   </p>
                 )}
               </div>
+
+              {originTransportMode === "rail" && (
+                <div>
+                  <label className={lbl}>Station Code</label>
+                  {isView ? (
+                    <div className={`${inp} text-gray-700`}>
+                      {form.originStationCode || "—"}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      value={form.originStationCode || ""}
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        originStationCode: event.target.value.toUpperCase(),
+                      }))}
+                      disabled={!form.originCountry}
+                      maxLength={30}
+                      placeholder="Enter code"
+                      className={`${inp} uppercase`}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
