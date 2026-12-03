@@ -369,7 +369,9 @@ export default function InternationalBankDetailsSection({
                   {domesticBanks.map((bank) => (
                     <option key={bank.id} value={bank.id}>
                       {scopeByCompany
-                        ? bank.bankName
+                        ? bank.accountNumber
+                          ? `${bank.bankName} (A/C: ${String(bank.accountNumber)})`
+                          : bank.bankName
                         : `${bank.bankName} (${bank.currency || "INR"})`}
                     </option>
                   ))}
