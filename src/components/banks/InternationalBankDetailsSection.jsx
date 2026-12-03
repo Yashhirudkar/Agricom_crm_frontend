@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Building2 } from "lucide-react";
 import banksApi from "@/api/banksApi";
 import { createBankDetailsSnapshot } from "@/modules/export-invoices/utils/bankDetailsFormatter";
@@ -26,6 +26,11 @@ function BankValue({ label, value, mono = false }) {
 export default function InternationalBankDetailsSection({
   value,
   onChange,
+  domesticBankId = null,
+  sellerId = null,
+  companyId = null,
+  scopeByCompany = false,
+  onBanksLoaded,
   beneficiaryName,
   currencyCode,
   showNostroDetails = true,
@@ -34,23 +39,113 @@ export default function InternationalBankDetailsSection({
 }) {
   const [domesticBanks, setDomesticBanks] = useState([]);
   const [selectedDomesticBankId, setSelectedDomesticBankId] = useState(
-    value?.selectedDomesticBankId || value?.domesticBank?.id || "",
+    domesticBankId || value?.selectedDomesticBankId || value?.domesticBank?.id || "",
   );
-  const [loadingBanks, setLoadingBanks] = useState(!readOnly);
+  const [loadingBanks, setLoadingBanks] = useState(!readOnly && (!scopeByCompany || Boolean(sellerId && companyId)));
   const [loadError, setLoadError] = useState("");
+
+  const onChangeRef = useRef(onChange);
+  const onBanksLoadedRef = useRef(onBanksLoaded);
+  const valueRef = useRef(value);
+  const domesticBankIdRef = useRef(domesticBankId);
+  const selectedDomesticBankIdRef = useRef(selectedDomesticBankId);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    onBanksLoadedRef.current = onBanksLoaded;
+  }, [onBanksLoaded]);
+
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+
+  useEffect(() => {
+    domesticBankIdRef.current = domesticBankId;
+  }, [domesticBankId]);
+
+  useEffect(() => {
+    selectedDomesticBankIdRef.current = selectedDomesticBankId;
+  }, [selectedDomesticBankId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedDomesticBankId(
-      value?.selectedDomesticBankId || value?.domesticBank?.id || "",
+      domesticBankId || value?.selectedDomesticBankId || value?.domesticBank?.id || "",
     );
   }, [
+    domesticBankId,
     value?.selectedDomesticBankId,
     value?.domesticBank?.id,
   ]);
 
   useEffect(() => {
     if (readOnly) return undefined;
+
+    if (scopeByCompany) {
+      if (!sellerId || !companyId) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDomesticBanks([]);
+        setLoadingBanks(false);
+        setLoadError("");
+        setSelectedDomesticBankId("");
+        onBanksLoadedRef.current?.([], false);
+        if (
+          selectedDomesticBankIdRef.current ||
+          domesticBankIdRef.current ||
+          valueRef.current
+        ) {
+          onChangeRef.current?.(null);
+        }
+        return undefined;
+      }
+
+      let active = true;
+      setLoadingBanks(true);
+      setLoadError("");
+      onBanksLoadedRef.current?.([], true);
+
+      banksApi
+        .getDomesticBanksByCompany(companyId)
+        .then((response) => {
+          if (!active) return;
+          const rows = response.data?.rows || response.data || [];
+          setDomesticBanks(rows);
+          onBanksLoadedRef.current?.(rows, false);
+
+          const currentId =
+            domesticBankIdRef.current ||
+            valueRef.current?.selectedDomesticBankId ||
+            valueRef.current?.domesticBank?.id ||
+            selectedDomesticBankIdRef.current;
+
+          if (
+            currentId &&
+            !rows.some((bank) => Number(bank.id) === Number(currentId))
+          ) {
+            setSelectedDomesticBankId("");
+            onChangeRef.current?.(null);
+          }
+        })
+        .catch((error) => {
+          console.error("Failed to load domestic banks for seller company", error);
+          if (active) {
+            setDomesticBanks([]);
+            setLoadError("Domestic banks could not be loaded.");
+            onBanksLoadedRef.current?.([], false);
+          }
+        })
+        .finally(() => {
+          if (active) setLoadingBanks(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
+
     let active = true;
 
     banksApi
@@ -59,10 +154,14 @@ export default function InternationalBankDetailsSection({
         if (!active) return;
         const rows = response.data?.rows || response.data || [];
         setDomesticBanks(rows);
+        onBanksLoadedRef.current?.(rows, false);
       })
       .catch((error) => {
         console.error("Failed to load domestic banks", error);
-        if (active) setLoadError("Domestic banks could not be loaded.");
+        if (active) {
+          setLoadError("Domestic banks could not be loaded.");
+          onBanksLoadedRef.current?.([], false);
+        }
       })
       .finally(() => {
         if (active) setLoadingBanks(false);
@@ -71,7 +170,7 @@ export default function InternationalBankDetailsSection({
     return () => {
       active = false;
     };
-  }, [readOnly]);
+  }, [readOnly, scopeByCompany, sellerId, companyId]);
 
   const currentDomesticBank = useMemo(
     () =>
@@ -172,16 +271,18 @@ export default function InternationalBankDetailsSection({
   ]);
 
   const domesticBank =
-    value?.domesticBank ||
     (currentDomesticBank
       ? {
+          id: currentDomesticBank.id,
           bankName: currentDomesticBank.bankName,
-          accountName: value?.accountName || value?.beneficiaryName,
+          accountName: beneficiaryName || value?.accountName || value?.beneficiaryName,
           accountNumber: currentDomesticBank.accountNumber,
           swiftCode: currentDomesticBank.swiftCode,
           bankAddress: currentDomesticBank.bankAddress,
         }
-      : null);
+      : null) ||
+    value?.domesticBank ||
+    null;
   const nostroBank = value?.nostroBank || resolvedNostro;
   const currency = selectedCurrency || value?.selectedCurrency || value?.currency;
   const hasBankDetails = Boolean(
@@ -247,20 +348,41 @@ export default function InternationalBankDetailsSection({
                   onChange={(event) =>
                     handleDomesticBankChange(event.target.value)
                   }
-                  disabled={loadingBanks || domesticBanks.length === 0}
+                  disabled={
+                    loadingBanks ||
+                    domesticBanks.length === 0 ||
+                    (scopeByCompany && (!sellerId || !companyId))
+                  }
                   className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-900 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
                 >
                   <option value="">
-                    {loadingBanks
-                      ? "Loading domestic banks..."
-                      : "Select Domestic Bank..."}
+                    {scopeByCompany && !sellerId
+                      ? "Select a Seller first..."
+                      : scopeByCompany && !companyId
+                        ? "No domestic banks linked to selected Seller"
+                        : loadingBanks
+                          ? "Loading domestic banks..."
+                          : scopeByCompany && domesticBanks.length === 0
+                            ? "No active domestic banks found"
+                            : "Select Domestic Bank..."}
                   </option>
                   {domesticBanks.map((bank) => (
                     <option key={bank.id} value={bank.id}>
-                      {bank.bankName} ({bank.currency || "INR"})
+                      {scopeByCompany
+                        ? bank.bankName
+                        : `${bank.bankName} (${bank.currency || "INR"})`}
                     </option>
                   ))}
                 </select>
+                {scopeByCompany &&
+                  sellerId &&
+                  !loadingBanks &&
+                  (!companyId || domesticBanks.length === 0) &&
+                  !loadError && (
+                    <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                      No active domestic bank is linked to the selected Seller&apos;s company in Bank Management.
+                    </p>
+                  )}
               </div>
             </div>
             {loadError && (

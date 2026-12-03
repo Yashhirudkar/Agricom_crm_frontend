@@ -3,6 +3,10 @@ import axiosInstance from "@/lib/axios";
 export const banksApi = {
   // Domestic Banks
   getDomesticBanks: (params = {}) => axiosInstance.get("/banks/domestic", { params }),
+  getDomesticBanksByCompany: (companyId, params = {}) =>
+    axiosInstance.get("/domestic-banks", {
+      params: { company_id: companyId, status: "Active", ...params },
+    }),
   getDomesticBank: (id) => axiosInstance.get(`/banks/domestic/${id}`),
   createDomesticBank: (data) => axiosInstance.post("/banks/domestic", data),
   updateDomesticBank: (id, data) => axiosInstance.patch(`/banks/domestic/${id}`, data),

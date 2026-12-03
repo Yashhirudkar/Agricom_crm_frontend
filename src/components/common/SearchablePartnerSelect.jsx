@@ -243,11 +243,13 @@ function SearchablePartnerSelect({
   const handleSelectPartnerEntity = (partner) => {
     const pName = partner.entityName || partner.name;
     setSelectedName(pName);
-    onChange(partner.id);
+    onChange(partner.id, partner);
     if (onSelect) {
       onSelect({
         partnerId: partner.id,
         partnerName: pName,
+        linkedCompanyId: partner.linkedCompanyId ?? null,
+        partner,
         contactId: null,
         contactName: "",
         phoneNumber: "",
@@ -260,11 +262,13 @@ function SearchablePartnerSelect({
     const pName = partner.entityName || partner.name;
     const phone = resolvePhone(contact);
     setSelectedName(pName);
-    onChange(partner.id);
+    onChange(partner.id, partner);
     if (onSelect) {
       onSelect({
         partnerId: partner.id,
         partnerName: pName,
+        linkedCompanyId: partner.linkedCompanyId ?? null,
+        partner,
         contactId: contact.id,
         contactName: contact.name || "",
         phoneNumber: phone,

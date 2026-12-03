@@ -1,9 +1,10 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSelector } from "react-redux";
 import { ArrowLeft, Save, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import axiosClient from "@/lib/axios";
 import { selectActiveCompany } from "@/store/slices/companyContextSlice";
 import { useSalesMasters } from "../hooks/useSalesContracts";
 import { salesContractApi } from "../services/salesContractApi";
@@ -50,6 +51,7 @@ const defaultForm = () => ({
   buyerId: "",
   buyer: null,
   sellerId: null,
+  sellerCompanyId: null,
   brokerId: null,
   brokerSignatureRequired: false,
   currencyCode: "",
@@ -86,6 +88,7 @@ const defaultForm = () => ({
   items: [],
   shipments: [],
   documents: [],
+  domesticBankId: null,
   bankDetails: null,
   transportDetails: [],
   printOverrides: {},
@@ -137,7 +140,7 @@ function getEnquiryDestination(enquiry, savedDestinations = []) {
   );
 }
 
-function validate(form, isAutoNumber) {
+function validate(form, isAutoNumber, bankValidation = {}) {
   const e = {};
   const transportMode = getContractTransportMode(form);
   const isSeaFreight = transportMode === "SEA";
@@ -228,6 +231,29 @@ function validate(form, isAutoNumber) {
     }
   }
 
+  const selectedBankId =
+    form.domesticBankId ||
+    form.bankDetails?.selectedDomesticBankId ||
+    form.bankDetails?.domesticBank?.id ||
+    null;
+  if (selectedBankId) {
+    if (!form.sellerId) {
+      e.bankDetails = "Please select a Seller before selecting a Domestic Bank.";
+    } else if (!form.sellerCompanyId) {
+      e.bankDetails =
+        "Selected Seller has no linked company with Domestic Banks.";
+    } else if (
+      !bankValidation.loadingSellerBanks &&
+      Array.isArray(bankValidation.availableSellerBanks) &&
+      !bankValidation.availableSellerBanks.some(
+        (bank) => Number(bank.id) === Number(selectedBankId),
+      )
+    ) {
+      e.bankDetails =
+        "Selected Domestic Bank does not belong to the selected Seller. Please clear or select a valid bank.";
+    }
+  }
+
   return e;
 }
 
@@ -257,6 +283,9 @@ export default function ContractFormPage({ editId, viewId }) {
   const [isLoadingContractNumber, setIsLoadingContractNumber] = useState(false);
   // Whether the currently selected seller uses auto-number generation
   const [isAutoNumber, setIsAutoNumber] = useState(false);
+  const [availableSellerBanks, setAvailableSellerBanks] = useState([]);
+  const [loadingSellerBanks, setLoadingSellerBanks] = useState(false);
+  const resolvedSellerCompanyRef = useRef(null);
 
   const handleBackToContracts = () => {
     router.push("/sales-contracts");
@@ -423,9 +452,15 @@ export default function ContractFormPage({ editId, viewId }) {
           buyerId: c.buyerId || "",
           buyer: c.buyer || null,
           sellerId: c.sellerId || null,
+          sellerCompanyId: c.seller?.linkedCompanyId ?? null,
           brokerId: c.brokerId || null,
           brokerSignatureRequired: Boolean(c.brokerSignatureRequired),
           currencyCode: c.currencyCode || "",
+          domesticBankId:
+            c.domesticBankId ||
+            c.bankDetails?.selectedDomesticBankId ||
+            c.bankDetails?.domesticBank?.id ||
+            null,
           bankDetails: c.bankDetails || null,
           shipmentTypeId: c.shipmentTypeId || "",
           paymentTermId: c.paymentTermId || "",
@@ -579,10 +614,16 @@ export default function ContractFormPage({ editId, viewId }) {
 
         // Resolve the seller using enquiry data first, then the active workspace.
         let matchedSellerId = null;
+        let matchedSellerCompanyId = null;
         const sellerId = eq.sellerId || eq.seller?.id;
         const sellers = masters.sellers || [];
         if (sellerId) {
           matchedSellerId = Number(sellerId);
+          matchedSellerCompanyId =
+            eq.seller?.linkedCompanyId ??
+            sellers.find((s) => Number(s.id) === Number(sellerId))
+              ?.linkedCompanyId ??
+            null;
         } else {
           const sellerNames = [
             eq.sellerCompany,
@@ -612,7 +653,10 @@ export default function ContractFormPage({ editId, viewId }) {
                 }),
               )
               .find(Boolean);
-          if (foundSeller) matchedSellerId = foundSeller.id;
+          if (foundSeller) {
+            matchedSellerId = foundSeller.id;
+            matchedSellerCompanyId = foundSeller.linkedCompanyId ?? null;
+          }
         }
 
         const matchedBrokerId = eq.brokerId || eq.broker?.id || null;
@@ -783,6 +827,10 @@ export default function ContractFormPage({ editId, viewId }) {
               f.buyerId,
             buyer: eq.buyer || eq.partner || f.buyer,
             sellerId: matchedSellerId || f.sellerId,
+            sellerCompanyId:
+              matchedSellerId
+                ? (matchedSellerCompanyId ?? f.sellerCompanyId ?? null)
+                : f.sellerCompanyId,
             brokerId: matchedBrokerId || f.brokerId,
             currencyCode: nextCurrency,
             shipmentTypeId: matchedShipmentTypeId || f.shipmentTypeId,
@@ -857,9 +905,54 @@ export default function ContractFormPage({ editId, viewId }) {
     };
   }, [enquiryId, isEdit, isView, masters, mastersLoading, activeCompany]);
 
+  const effectiveSellerCompanyId = useMemo(() => {
+    if (form.sellerCompanyId != null) return form.sellerCompanyId;
+    if (!form.sellerId) return null;
+    const sid = Number(form.sellerId);
+    const localMatch =
+      (masters.sellers || []).find((s) => Number(s.id) === sid) ||
+      (masters.partners || []).find((p) => Number(p.id) === sid);
+    return localMatch?.linkedCompanyId ?? null;
+  }, [form.sellerCompanyId, form.sellerId, masters.sellers, masters.partners]);
+
+  // Ensure sellerCompanyId is resolved asynchronously when not already in masters
+  useEffect(() => {
+    const sellerId = form.sellerId ? Number(form.sellerId) : null;
+    if (!sellerId || effectiveSellerCompanyId != null) {
+      if (sellerId) resolvedSellerCompanyRef.current = sellerId;
+      else resolvedSellerCompanyRef.current = null;
+      return;
+    }
+    if (resolvedSellerCompanyRef.current === sellerId) return;
+    resolvedSellerCompanyRef.current = sellerId;
+
+    let active = true;
+    axiosClient
+      .get(`/masters/partners/${sellerId}`)
+      .then((res) => {
+        if (!active) return;
+        const linkedCompanyId = res.data?.linkedCompanyId ?? null;
+        setForm((f) =>
+          Number(f.sellerId) === sellerId ? { ...f, sellerCompanyId: linkedCompanyId } : f,
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [form.sellerId, effectiveSellerCompanyId]);
+
   const handleSave = async (asDraft = false) => {
     setPageError(null);
-    const errs = validate(form, isAutoNumber);
+    const errs = validate(
+      { ...form, sellerCompanyId: effectiveSellerCompanyId },
+      isAutoNumber,
+      {
+        availableSellerBanks,
+        loadingSellerBanks,
+      },
+    );
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("Please resolve all validation errors before proceeding.");
@@ -915,6 +1008,11 @@ export default function ContractFormPage({ editId, viewId }) {
         form.brokerId && form.brokerSignatureRequired,
       ),
       currencyCode: form.currencyCode,
+      domesticBankId: form.domesticBankId
+        ? Number(form.domesticBankId)
+        : form.bankDetails?.selectedDomesticBankId
+          ? Number(form.bankDetails.selectedDomesticBankId)
+          : null,
       bankDetails: form.bankDetails || null,
       shipmentTypeId: Number(form.shipmentTypeId),
       paymentTermId: Number(form.paymentTermId),
@@ -1261,6 +1359,10 @@ export default function ContractFormPage({ editId, viewId }) {
         {!isView && (
           <InternationalBankDetailsSection
             value={form.bankDetails}
+            domesticBankId={form.domesticBankId}
+            sellerId={form.sellerId}
+            companyId={effectiveSellerCompanyId}
+            scopeByCompany
             currencyCode={form.currencyCode}
             showNostroDetails={false}
             beneficiaryName={
@@ -1269,8 +1371,18 @@ export default function ContractFormPage({ editId, viewId }) {
                 (seller) => Number(seller.id) === Number(form.sellerId),
               )?.entityName
             }
+            onBanksLoaded={(banks, loading) => {
+              setAvailableSellerBanks(banks);
+              setLoadingSellerBanks(loading);
+            }}
             onChange={(bankDetails) =>
-              setForm((current) => ({ ...current, bankDetails }))
+              setForm((current) => ({
+                ...current,
+                domesticBankId: bankDetails?.selectedDomesticBankId
+                  ? Number(bankDetails.selectedDomesticBankId)
+                  : null,
+                bankDetails,
+              }))
             }
           />
         )}

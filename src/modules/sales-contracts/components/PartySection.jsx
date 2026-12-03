@@ -44,7 +44,30 @@ export default function PartySection({ form, setForm, errors, masters = {}, isVi
           label="Seller"
           required
           value={form.sellerId}
-          onChange={(val) => setForm((f) => ({ ...f, sellerId: val ? Number(val) : "" }))}
+          onChange={(val, selectedPartner) => {
+            const nextSellerId = val ? Number(val) : "";
+            const nextLinkedCompanyId =
+              selectedPartner?.linkedCompanyId !== undefined
+                ? selectedPartner.linkedCompanyId
+                : null;
+            setForm((f) => {
+              const sellerChanged =
+                Number(f.sellerId || 0) !== Number(nextSellerId || 0);
+              return {
+                ...f,
+                sellerId: nextSellerId,
+                sellerCompanyId: sellerChanged
+                  ? nextLinkedCompanyId
+                  : (nextLinkedCompanyId ?? f.sellerCompanyId ?? null),
+                ...(sellerChanged
+                  ? {
+                      domesticBankId: null,
+                      bankDetails: null,
+                    }
+                  : {}),
+              };
+            });
+          }}
           requireRoleId={false}
           disabled={isView}
           error={errors.sellerId}
