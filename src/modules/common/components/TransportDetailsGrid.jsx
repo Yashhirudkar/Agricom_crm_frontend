@@ -75,6 +75,7 @@ export default function TransportDetailsGrid({
   routes = [],
   onChange,
   shipmentTypes = [],
+  shipmentType = "",
   isView = false,
   error = null,
 }) {
@@ -285,7 +286,7 @@ export default function TransportDetailsGrid({
               <th className="py-2 px-3 min-w-[130px]">
                 Incoterm <span className="text-red-500">*</span>
               </th>
-              <th className="py-2 px-3 min-w-[340px]">
+              <th className="py-2 px-3 min-w-[520px]">
                 Destination
               </th>
               <th className="py-2 px-3 w-36 text-center">
@@ -311,6 +312,13 @@ export default function TransportDetailsGrid({
             ) : (
               normalizedRoutes.map((route, idx) => {
                 const freightReq = isFreightRequiredForIncoterm(route.incoterm);
+                const normalizedShipmentType = normalizeLocationValue(
+                  shipmentType || route.incoterm,
+                );
+                const isPortDestination =
+                  normalizedShipmentType === "FCL" ||
+                  normalizedShipmentType === "VESSEL";
+                const placeLabel = isPortDestination ? "POD" : "Place";
                 const {
                   country: destinationCountry,
                   city: destinationCity,
@@ -397,91 +405,119 @@ export default function TransportDetailsGrid({
                     {/* Destination */}
                     <td className="py-2 px-3">
                       {isView ? (
-                        <div className="grid grid-cols-4 gap-1.5 min-w-[340px]">
-                          <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate">
-                            {destinationCountry || "—"}
+                        <div className="grid gap-1.5 min-w-[500px]" style={{ gridTemplateColumns: "minmax(110px, 1fr) minmax(150px, 1.35fr) minmax(150px, 1.35fr) minmax(90px, 0.8fr)" }}>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">Country</div>
+                            <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate">
+                              {destinationCountry || "—"}
+                            </div>
                           </div>
-                          <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
-                            {destinationCity || "—"}
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">City</div>
+                            <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
+                              {destinationCity || "—"}
+                            </div>
                           </div>
-                          <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
-                            {destinationPlace || "—"}
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                              {placeLabel}{isPortDestination ? " *" : ""}
+                            </div>
+                            <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
+                              {destinationPlace || "—"}
+                            </div>
                           </div>
-                          <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
-                            {destinationZipCode || "—"}
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">ZIP Code</div>
+                            <div className="px-2 py-1.5 text-xs font-medium text-gray-800 bg-slate-50 border border-gray-200 rounded-lg truncate uppercase">
+                              {destinationZipCode || "—"}
+                            </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-4 gap-1.5 min-w-[360px]">
-                          <select
-                            value={destinationCountry}
-                            disabled={locationsLoading}
-                            onChange={(e) =>
-                              handleFieldChange(idx, "destinationCountry", e.target.value.toUpperCase())
-                            }
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium"
-                          >
-                            <option value="">Country *</option>
-                            {!hasSelectedCountry && (
-                              <option value={destinationCountry}>{destinationCountry}</option>
-                            )}
-                            {countryOptions.map((country) => (
-                              <option key={country.value} value={country.value}>
-                                {country.label}
-                              </option>
-                            ))}
-                          </select>
-                          <CreatableSelect
-                            value={
-                              cityOptions.find(
-                                (option) => option.value === destinationCity,
-                              ) ||
-                              (destinationCity
-                                ? { value: destinationCity, label: destinationCity }
-                                : null)
-                            }
-                            options={cityOptions}
-                            onChange={(option) => handleFieldChange(idx, "destinationCity", option?.value?.toUpperCase() || "")}
-                            onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationCity", value)}
-                            isDisabled={locationsLoading || !destinationCountry}
-                            isClearable
-                            formatCreateLabel={(value) => `+ Add "${value}"`}
-                            placeholder="City"
-                            styles={destinationSelectStyles}
-                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                            menuPosition="fixed"
-                            className="min-w-0"
-                          />
-                          <CreatableSelect
-                            value={
-                              placeOptions.find(
-                                (option) => option.value === destinationPlace,
-                              ) ||
-                              (destinationPlace
-                                ? { value: destinationPlace, label: destinationPlace }
-                                : null)
-                            }
-                            options={placeOptions}
-                            onChange={(option) => handleFieldChange(idx, "destinationPlace", option?.value?.toUpperCase() || "")}
-                            onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationPlace", value)}
-                            isDisabled={locationsLoading || !destinationCountry}
-                            isClearable
-                            formatCreateLabel={(value) => `+ Add "${value}"`}
-                            placeholder="Place"
-                            styles={destinationSelectStyles}
-                            menuPortalTarget={typeof document !== "undefined" ? document.body : null}
-                            menuPosition="fixed"
-                            className="min-w-0"
-                          />
-                          <input
-                            type="text"
-                            value={destinationZipCode}
-                            onChange={(e) =>
-                              handleFieldChange(idx, "destinationZipCode", e.target.value.toUpperCase())
-                            }
-                            placeholder="ZIP Code"
-                            className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all placeholder:text-gray-300 uppercase"
-                          />
+                        <div className="grid gap-1.5 min-w-[500px]" style={{ gridTemplateColumns: "minmax(110px, 1fr) minmax(150px, 1.35fr) minmax(150px, 1.35fr) minmax(90px, 0.8fr)" }}>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">Country</div>
+                            <select
+                              value={destinationCountry}
+                              disabled={locationsLoading}
+                              onChange={(e) =>
+                                handleFieldChange(idx, "destinationCountry", e.target.value.toUpperCase())
+                              }
+                              className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium"
+                            >
+                              <option value="">Country *</option>
+                              {!hasSelectedCountry && (
+                                <option value={destinationCountry}>{destinationCountry}</option>
+                              )}
+                              {countryOptions.map((country) => (
+                                <option key={country.value} value={country.value}>
+                                  {country.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">City</div>
+                            <CreatableSelect
+                              value={
+                                cityOptions.find(
+                                  (option) => option.value === destinationCity,
+                                ) ||
+                                (destinationCity
+                                  ? { value: destinationCity, label: destinationCity }
+                                  : null)
+                              }
+                              options={cityOptions}
+                              onChange={(option) => handleFieldChange(idx, "destinationCity", option?.value?.toUpperCase() || "")}
+                              onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationCity", value)}
+                              isDisabled={locationsLoading || !destinationCountry}
+                              isClearable
+                              formatCreateLabel={(value) => `+ Add "${value}"`}
+                              placeholder="City"
+                              styles={destinationSelectStyles}
+                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPosition="fixed"
+                              className="min-w-0"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">
+                              {placeLabel}{isPortDestination ? " *" : ""}
+                            </div>
+                            <CreatableSelect
+                              value={
+                                placeOptions.find(
+                                  (option) => option.value === destinationPlace,
+                                ) ||
+                                (destinationPlace
+                                  ? { value: destinationPlace, label: destinationPlace }
+                                  : null)
+                              }
+                              options={placeOptions}
+                              onChange={(option) => handleFieldChange(idx, "destinationPlace", option?.value?.toUpperCase() || "")}
+                              onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationPlace", value)}
+                              isDisabled={locationsLoading || !destinationCountry}
+                              isClearable
+                              formatCreateLabel={(value) => `+ Add "${value}"`}
+                              placeholder={placeLabel}
+                              styles={destinationSelectStyles}
+                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPosition="fixed"
+                              className="min-w-0"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400 mb-1">ZIP Code</div>
+                            <input
+                              type="text"
+                              value={destinationZipCode}
+                              onChange={(e) =>
+                                handleFieldChange(idx, "destinationZipCode", e.target.value.toUpperCase())
+                              }
+                              placeholder="ZIP Code"
+                              className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all placeholder:text-gray-300 uppercase"
+                            />
+                          </div>
                         </div>
                       )}
                     </td>

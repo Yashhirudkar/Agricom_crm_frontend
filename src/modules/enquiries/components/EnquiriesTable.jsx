@@ -53,10 +53,7 @@ export default function EnquiriesTable({ enquiries, loading, onFollowUp, onDelet
         )
       : null;
 
-    const country = route?.destinationCountry || e.destinationCountry || "";
-    const city = route?.destinationCity || e.destinationCity || "";
-
-    return [city, country].filter(Boolean).join(", ") || "—";
+    return route?.destinationCountry || e.destinationCountry || "—";
   };
 
   const getPodText = (e) => {

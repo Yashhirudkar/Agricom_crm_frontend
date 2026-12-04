@@ -763,8 +763,14 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         const r = form.transportDetails[i];
         const parsedDestination = parseRouteLocation(r.destination || "");
         const destinationCountry = (r.destinationCountry || parsedDestination.country || "").trim();
+        const shipmentType = String(r.incoterm || form.shipmentType || "").trim().toUpperCase();
+        const destinationPlace = (r.destinationPlace || parsedDestination.place || "").trim();
         if (!r.origin?.trim() || !r.incoterm?.trim() || !destinationCountry) {
           newErrors.transportDetails = `Route #${i + 1} is incomplete. Place of Loading (POL), Incoterm, and Destination Country are required.`;
+          break;
+        }
+        if ((shipmentType === "FCL" || shipmentType === "VESSEL") && !destinationPlace) {
+          newErrors.transportDetails = `Route #${i + 1} is incomplete. POD is required for FCL or Vessel shipment.`;
           break;
         }
       }
@@ -1480,7 +1486,7 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
 
                     {/* Shipment Type */}
                     <div>
-                      <label className={lbl}>Shipment Type</label>
+                      <label className={lbl}>Transport Type</label>
                       <div className="relative">
                         <select
                           value={form.shipmentType || ""}
@@ -1488,7 +1494,7 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
                           disabled={isViewMode}
                           className={`${inp} appearance-none pr-8`}
                         >
-                          <option value="">Select Shipment Type</option>
+                          <option value="">Select Transport Type</option>
                           <option value="FCL">FCL</option>
                           <option value="VESSEL">Vessel</option>
                           <option value="TRUCK">Truck</option>
@@ -1700,6 +1706,7 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
                       }));
                     }}
                     shipmentTypes={shipmentTypes}
+                    shipmentType={form.shipmentType}
                     isView={isViewMode}
                     error={errors.transportDetails}
                   />
