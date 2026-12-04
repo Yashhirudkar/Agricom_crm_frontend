@@ -96,15 +96,15 @@ export default function FreightConfirmationTable({
         style={{ tableLayout: "fixed", width: "100%" }}
       >
         <colgroup>
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "9%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "10%" }} />
           <col style={{ width: "12%" }} />
-          <col style={{ width: "8%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "10%" }} />
-          <col style={{ width: "10%" }} />
-          <col style={{ width: "10%" }} />
-          <col style={{ width: "10%" }} />
-          <col style={{ width: "10%" }} />
+          <col style={{ width: "13%" }} />
           <col style={{ width: "11%" }} />
         </colgroup>
         <thead>
@@ -172,7 +172,7 @@ export default function FreightConfirmationTable({
             const confirmedFreightDisplay = toAllCaps(
               formatEnquiryFreight(
                 e.confirmedFreight,
-                e.confirmedFreightCurrency,
+                e.confirmedFreightCurrency, 
                 e.bidCurrency || "USD"
               )
             );
@@ -184,7 +184,7 @@ export default function FreightConfirmationTable({
                 className={`transition-all duration-500 group hover:bg-gray-50/70 ${isHighlighted ? "bg-blue-50/50 shadow-inner" : ""
                   }`}
               >
-                <td className="h-[44px] px-3 py-1 font-mono font-bold text-[#007aff]">
+                <td className="h-[44px] px-1 py-1 font-mono font-bold text-[#007aff]">
                   <span
                     className="block max-w-full truncate"
                     title={referenceNumber}
@@ -192,7 +192,7 @@ export default function FreightConfirmationTable({
                     {referenceNumber || "—"}
                   </span>
                 </td>
-                <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
+                <td className="h-[44px] px-1 py-2 text-center text-gray-600 whitespace-nowrap">
                   {dateDisplay}
                 </td>
                 <td

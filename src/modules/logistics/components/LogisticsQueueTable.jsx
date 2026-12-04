@@ -99,22 +99,25 @@ export default function LogisticsQueueTable({
 
   return (
     <div className="w-full overflow-hidden">
-      <table className="w-full table-fixed text-xs uppercase" style={{ tableLayout: "fixed", width: "100%" }}>
+      <table
+        className="w-full table-fixed text-xs uppercase"
+        style={{ tableLayout: "fixed", width: "100%" }}
+      >
         <colgroup>
-          <col style={{ width: "11%" }} />
-          <col style={{ width: "7%" }} />
-          <col style={{ width: "13%" }} />
           <col style={{ width: "6%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "14%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "11%" }} />
+          <col style={{ width: "6%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "15%" }} />
           <col style={{ width: "13%" }} />
-          <col style={{ width: "12%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "16%" }} />
         </colgroup>
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
             {["REF NO.", "DATE", "PRODUCT", "QTY (MT)", "FROM", "TO", "SHIPMENT TYPE", "LOGISTICS STATUS", "ACTION"].map((h) => (
-              <th key={h} className={`h-11 ${h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"} py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"}`}>
+              <th key={h} className={`h-11 ${h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"} py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "DATE" || h === "QTY (MT)" ? "text-center" : h === "SHIPMENT TYPE" ? "text-right" : "text-left"}`}>
                 {h}
               </th>
             ))}
@@ -144,7 +147,7 @@ export default function LogisticsQueueTable({
 
             return (
               <tr key={e.queueRowId || (e.transportDetailId ? `${e.id}_${e.transportDetailId}` : `${e.id}_${idx}`)} className={`transition-all duration-500 group hover:bg-gray-50/70 ${isHighlighted ? "bg-blue-50/50 shadow-inner" : ""} ${isFreightPendingEnquiry ? "logistics-pending-row" : ""}`}>
-                <td className="h-[44px] px-3 py-1 font-mono font-bold text-[#007aff]">
+                <td className="h-[44px] px-1 py-1 font-mono font-bold text-[#007aff]">
                   {isFreightPendingEnquiry && (
                     <svg aria-hidden="true" className="freight-pending-scanner">
                       {/* Static subtle border — always visible, never animated */}
@@ -172,7 +175,7 @@ export default function LogisticsQueueTable({
                     {referenceNumber || "—"}
                   </span>
                 </td>
-                <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
+                <td className="h-[44px] px-1 py-2 text-center text-gray-600 whitespace-nowrap">
                   {dateDisplay}
                 </td>
                 <td className="h-[44px] px-2 py-2 text-gray-600 truncate" title={productName}>
@@ -233,7 +236,7 @@ export default function LogisticsQueueTable({
                   })()}
                 </td>
                 <td className="h-[44px] px-3 py-1 text-gray-600 whitespace-nowrap">
-                  <div className="flex flex-col items-start gap-0.5">
+                  <div className="flex flex-col items-end gap-0.5">
                     <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[10px]">
                       {shipmentIncotermOrType || "—"}
                     </span>
