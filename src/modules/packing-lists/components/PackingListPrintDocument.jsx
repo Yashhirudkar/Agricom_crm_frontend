@@ -65,12 +65,6 @@ export default function PackingListPrintDocument({
   const containers = Array.isArray(packingList.containerNumbers)
     ? packingList.containerNumbers.filter(Boolean)
     : [];
-  const containerDetails = Array.isArray(
-    packingList.metadata?.containerDetails
-  )
-    ? packingList.metadata.containerDetails
-    : [];
-
   const isShipMovement = /SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(
     `${packingList.carriageBy || ""} ${packingList.metadata?.shipmentMode || ""}`
   );
@@ -231,28 +225,6 @@ export default function PackingListPrintDocument({
     }
     return "—";
   })();
-
-  const renderContainerSummary = () => {
-    const validDetails = containerDetails.filter(
-      (c) =>
-        c?.containerNo ||
-        c?.sealNo ||
-        Number(c?.netWeight || 0) > 0 ||
-        Number(c?.grossWeight || 0) > 0
-    );
-    if (validDetails.length === 0) return "";
-    const lines = ["CONTAINER & WEIGHT SUMMARY :"];
-    validDetails.forEach((c, idx) => {
-      const parts = [
-        `${idx + 1}. ${c.containerNo || "CONTAINER"}${c.containerSize ? ` (${c.containerSize})` : ""}`,
-        c.sealNo ? `SEAL: ${c.sealNo}` : null,
-        Number(c.netWeight || 0) > 0 ? `NET: ${Number(c.netWeight).toFixed(3)} MT` : null,
-        Number(c.grossWeight || 0) > 0 ? `GROSS: ${Number(c.grossWeight).toFixed(3)} MT` : null,
-      ].filter(Boolean);
-      lines.push(parts.join(" | "));
-    });
-    return lines.join("\n");
-  };
 
   // Format Seller Address matching Export Invoice layout
   const formatSellerAddress = (rawAddress) => {
@@ -804,21 +776,16 @@ export default function PackingListPrintDocument({
                 </tr>
               ))}
 
-              {/* Container / Seal Details Box inside the Goods table (preserving spacing of Invoice layout) */}
               <tr className="text-[10px]">
                 <td
                   colSpan={3}
                   className="px-1.5 pt-3 pb-2 border-r border-black align-bottom"
                   style={{
-                    minHeight: "135px",
-                    height: "135px",
+                    minHeight: "150px",
+                    height: "150px",
                     borderRight: "1px solid #000",
                   }}
-                >
-                  <div className="whitespace-pre-line text-black leading-[1.28]">
-                    {renderContainerSummary()}
-                  </div>
-                </td>
+                ></td>
                 <td
                   className="border-r border-black"
                   style={{ borderRight: "1px solid #000" }}
