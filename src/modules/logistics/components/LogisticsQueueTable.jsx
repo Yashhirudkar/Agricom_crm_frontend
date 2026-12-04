@@ -1,5 +1,5 @@
 import React from "react";
-import { Truck, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Truck, ArrowRight } from "lucide-react";
 import { toAllCaps } from "@/utils/freightFormatters";
 
 const LOGISTICS_STATUS_CLASSES = {
@@ -18,8 +18,6 @@ export default function LogisticsQueueTable({
   data,
   loading,
   onManage,
-  onToggleHidden,
-  hiddenOnly = false,
   isPurchaseContractsTab = false,
   mode = "All",
   highlightedRowId,
@@ -257,20 +255,6 @@ export default function LogisticsQueueTable({
                     >
                       TRANSPORT <ArrowRight className="h-3 w-3 text-gray-400" />
                     </button>
-                    {!isPurchaseContractsTab && (
-                      <button
-                        onClick={() => onToggleHidden?.(e)}
-                        className="p-1.5 text-gray-400 hover:text-[#007aff] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                        title={hiddenOnly ? "SHOW IN TRANSPORT" : "HIDE FROM TRANSPORT"}
-                        aria-label={hiddenOnly ? "SHOW IN TRANSPORT" : "HIDE FROM TRANSPORT"}
-                      >
-                        {hiddenOnly ? (
-                          <Eye className="h-3.5 w-3.5" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    )}
                   </div>
                 </td>
               </tr>

@@ -8,8 +8,6 @@ export const logisticsApi = {
     axiosClient.get("/logistics/freight-confirmations/unread-status"),
   markFreightConfirmationsViewed: () =>
     axiosClient.patch("/logistics/freight-confirmations/mark-viewed"),
-  hideEnquiry: (enquiryId) => axiosClient.post(`/logistics/enquiry/${enquiryId}/hide`),
-  unhideEnquiry: (enquiryId) => axiosClient.delete(`/logistics/enquiry/${enquiryId}/hide`),
   getAllFreightQuotes: (params) => axiosClient.get("/logistics/quotes", { params }),
   getDirectQuoteLocationOptions: () => axiosClient.get("/logistics/quotes/location-options"),
   getDetails: (enquiryId, shipmentId, extraParams = {}) =>

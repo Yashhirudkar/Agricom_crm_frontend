@@ -7,7 +7,6 @@ import { logisticsApi } from "../services/logisticsApi";
 import LogisticsQueueTable from "../components/LogisticsQueueTable";
 import FreightConfirmationTable from "../components/FreightConfirmationTable";
 import TransportDrawer from "../components/TransportDrawer";
-import ConfirmModal from "@/components/modals/ConfirmModal";
 import { useRouter, useSearchParams } from "next/navigation";
 import Pagination from "@/components/common/Pagination";
 import {
@@ -80,7 +79,6 @@ export default function LogisticsQueuePage() {
       return "Freight Confirmation";
     }
     if (t === "closed") return "Closed";
-    if (t === "hidden") return "Hidden";
     if (
       t === "active" ||
       t === "active-queue" ||
@@ -121,8 +119,6 @@ export default function LogisticsQueuePage() {
   // Selected Enquiry for Transport Drawer
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [hideTargetEnquiry, setHideTargetEnquiry] = useState(null);
-  const [hideLoading, setHideLoading] = useState(false);
   const [isFreightAllowedForUrlShipment, setIsFreightAllowedForUrlShipment] =
     useState(urlShipmentId ? null : true);
   const [urlShipmentData, setUrlShipmentData] = useState(null);
@@ -411,11 +407,9 @@ export default function LogisticsQueuePage() {
         const tabParam =
           statusFilter === "Purchase Contracts"
             ? "purchase-contracts"
-            : statusFilter === "Hidden"
-              ? "hidden"
-              : statusFilter === "Closed"
-                ? "closed"
-                : "active";
+            : statusFilter === "Closed"
+              ? "closed"
+              : "active";
 
         const params = {
           page,
@@ -423,9 +417,9 @@ export default function LogisticsQueuePage() {
           tab: tabParam,
           ...(debouncedSearch && { search: debouncedSearch }),
           ...(mode !== "All" && { mode }),
-          ...(statusFilter !== "Purchase Contracts" &&
-            statusFilter !== "Hidden" && { status: statusFilter }),
-          ...(statusFilter === "Hidden" && { hiddenOnly: true }),
+          ...(statusFilter !== "Purchase Contracts" && {
+            status: statusFilter,
+          }),
         };
         const res = await logisticsApi.getAll(params);
         if (!cancelled) {
@@ -700,51 +694,6 @@ export default function LogisticsQueuePage() {
     setRefreshKey((k) => k + 1);
   };
 
-  const handleToggleHidden = async (enquiry) => {
-    if (statusFilter !== "Hidden") {
-      setHideTargetEnquiry(enquiry);
-      return;
-    }
-
-    try {
-      await logisticsApi.unhideEnquiry(enquiry.id);
-      const targetLabel =
-        enquiry.purchaseContract?.contractNumber ||
-        enquiry.enquiryNo ||
-        "Record";
-      toast.success(`${targetLabel} restored to your Transport queue.`);
-      setRefreshKey((key) => key + 1);
-    } catch (error) {
-      toast.error(
-        error?.response?.data?.message || "Failed to restore record."
-      );
-      console.error("Failed to update personal Transport visibility", error);
-    }
-  };
-
-  const confirmHideEnquiry = async () => {
-    if (!hideTargetEnquiry) return;
-    setHideLoading(true);
-    try {
-      await logisticsApi.hideEnquiry(hideTargetEnquiry.id);
-      const targetLabel =
-        hideTargetEnquiry.purchaseContract?.contractNumber ||
-        hideTargetEnquiry.enquiryNo ||
-        "Record";
-      toast.success(`${targetLabel} hidden from your Transport queue.`);
-      setHideTargetEnquiry(null);
-      setRefreshKey((key) => key + 1);
-    } catch (error) {
-      toast.error(error?.response?.data?.message || "Failed to hide record.");
-      console.error(
-        "Failed to hide record from personal Transport queue",
-        error
-      );
-    } finally {
-      setHideLoading(false);
-    }
-  };
-
   if (isDirectShipmentWorkspace) {
     return (
       <TransportDrawer
@@ -782,7 +731,6 @@ export default function LogisticsQueuePage() {
               { id: "Active", label: "Enquiry Freight" },
               { id: "Freight Confirmation", label: "Freight Confirmation" },
               { id: "Closed", label: "Closed" },
-              { id: "Hidden", label: "Hidden" },
               { id: "Purchase Contracts", label: "Purchase Contracts" },
             ].map((st) => {
               const isSelected = statusFilter === st.id;
@@ -857,8 +805,6 @@ export default function LogisticsQueuePage() {
               mode={mode}
               loading={loading}
               onManage={handleOpenDrawer}
-              onToggleHidden={handleToggleHidden}
-              hiddenOnly={statusFilter === "Hidden"}
               isPurchaseContractsTab={statusFilter === "Purchase Contracts"}
               highlightedRowId={highlightedRowId}
             />
@@ -890,19 +836,6 @@ export default function LogisticsQueuePage() {
         shipment={urlShipmentData}
       />
 
-      <ConfirmModal
-        isOpen={hideTargetEnquiry !== null}
-        onClose={() => setHideTargetEnquiry(null)}
-        onConfirm={confirmHideEnquiry}
-        isLoading={hideLoading}
-        title="Hide from Transport?"
-        message={`Hide ${hideTargetEnquiry?.purchaseContract?.contractNumber
-            ? `contract "${hideTargetEnquiry.purchaseContract.contractNumber}"`
-            : `enquiry "${hideTargetEnquiry?.enquiryNo}"`
-          } from your Transport queue? It will remain available and can be restored from the Hidden tab.`}
-        confirmLabel="Hide from Transport"
-        confirmVariant="primary"
-      />
     </div>
   );
 }
