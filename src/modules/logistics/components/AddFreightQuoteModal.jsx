@@ -58,6 +58,24 @@ const RAIL_WAGON_CAPACITIES = [
   "20 MT", "30 MT", "40 MT", "50 MT", "60 MT", "70 MT", "80 MT",
 ];
 
+const normalizeEquipmentValue = (category, value) =>
+  category === "TRUCK_CAPACITY"
+    ? normalizeTruckCapacity(value)
+    : String(value ?? "").trim();
+
+const deduplicateEquipmentOptions = (category, values) => {
+  const seen = new Set();
+  return values.filter((value) => {
+    const normalized = normalizeEquipmentValue(category, value);
+    const key = category === "TRUCK_CAPACITY"
+      ? canonicalCapacityKey(normalized)
+      : normalized.toUpperCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
 export default function AddFreightQuoteModal({
   isOpen,
   onClose,
@@ -139,6 +157,12 @@ export default function AddFreightQuoteModal({
         list.forEach((item) => {
           if (grouped[item.category]) grouped[item.category].push(item.value);
         });
+        Object.keys(grouped).forEach((category) => {
+          grouped[category] = deduplicateEquipmentOptions(
+            category,
+            grouped[category],
+          );
+        });
         setEquipmentOptionsMap((prev) => ({
           TRUCK_TYPE: grouped.TRUCK_TYPE.length > 0 ? grouped.TRUCK_TYPE : prev.TRUCK_TYPE,
           TRUCK_CAPACITY: normalizeAndDeduplicateCapacities([...ROAD_TRUCK_CAPACITIES, ...grouped.TRUCK_CAPACITY]),
@@ -181,21 +205,25 @@ export default function AddFreightQuoteModal({
         return;
       }
 
-      // Check if it already exists in options (ignoring case and whitespace)
-      const currentOptions = equipmentOptionsMap.TRUCK_CAPACITY || ROAD_TRUCK_CAPACITIES;
-      const targetKey = canonicalCapacityKey(valueToSave);
-      const existingMatch = currentOptions.find(
-        (opt) => canonicalCapacityKey(opt) === targetKey
-      );
+    }
 
-      if (existingMatch) {
-        // Requirement 4: If the normalized value already exists, do not create another record. Instead, select the existing one.
-        setter(existingMatch);
-        setActiveInlineCategory(null);
-        setInlineValue("");
-        setInlineError("");
-        return;
-      }
+    const currentOptions = equipmentOptionsMap[category] || [];
+    const targetKey = category === "TRUCK_CAPACITY"
+      ? canonicalCapacityKey(valueToSave)
+      : valueToSave.trim().toUpperCase();
+    const existingMatch = currentOptions.find((option) => {
+      const normalized = normalizeEquipmentValue(category, option);
+      const key = category === "TRUCK_CAPACITY"
+        ? canonicalCapacityKey(normalized)
+        : normalized.toUpperCase();
+      return key === targetKey;
+    });
+    if (existingMatch) {
+      setter(normalizeEquipmentValue(category, existingMatch));
+      setActiveInlineCategory(null);
+      setInlineValue("");
+      setInlineError("");
+      return;
     }
 
     setInlineLoading(true);
@@ -224,9 +252,7 @@ export default function AddFreightQuoteModal({
   const renderEquipmentSelectField = (label, value, setter, category, defaultOptions, placeholder, allowCustom = true) => {
     const isInline = activeInlineCategory === category && allowCustom;
     const rawOptions = equipmentOptionsMap[category] || defaultOptions;
-    const options = category === "TRUCK_CAPACITY"
-      ? normalizeAndDeduplicateCapacities(rawOptions)
-      : rawOptions;
+    const options = deduplicateEquipmentOptions(category, rawOptions);
     const displayValue = category === "TRUCK_CAPACITY" ? normalizeTruckCapacity(value) : value;
 
     return (
