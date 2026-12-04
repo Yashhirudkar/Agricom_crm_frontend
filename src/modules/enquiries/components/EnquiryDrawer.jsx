@@ -806,6 +806,14 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
       delete payload.enquiryNo;
       delete payload.closedByName;
 
+      const clearableDestinationFields = new Set([
+        "destinationCountry",
+        "destinationState",
+        "destinationCity",
+        "destinationPlace",
+        "destinationPort",
+        "destinationZipCode",
+      ]);
       [
         "status",
         "originCountryId",
@@ -816,6 +824,7 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         "destinationCountry",
         "destinationState",
         "destinationCity",
+        "destinationPlace",
         "originZipCode",
         "destinationZipCode",
         "originStationCode",
@@ -827,7 +836,12 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         "closureRemark",
         "closedBy",
       ].forEach((field) => {
-        if (payload[field] === "") delete payload[field];
+        if (
+          payload[field] === "" &&
+          !(editData && clearableDestinationFields.has(field))
+        ) {
+          delete payload[field];
+        }
       });
 
       if (payload.shipmentMode === "SHIP") {
@@ -891,9 +905,8 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         );
         if (firstDestRoute) {
           payload.destinationCountry =
-            firstDestRoute.destinationCountry ||
-            parseRouteLocation(firstDestRoute.destination || "").country ||
-            firstDestRoute.destination;
+            firstDestRoute.destinationCountry ??
+            parseRouteLocation(firstDestRoute.destination || "").country;
         }
       }
 
@@ -1682,9 +1695,8 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
                         ...f,
                         transportDetails: updated,
                         destinationCountry:
-                          firstDestRoute?.destinationCountry ||
-                          parsedFirstDest.country ||
-                          f.destinationCountry,
+                          firstDestRoute?.destinationCountry ??
+                          (firstDestRoute ? parsedFirstDest.country : f.destinationCountry),
                       }));
                     }}
                     shipmentTypes={shipmentTypes}

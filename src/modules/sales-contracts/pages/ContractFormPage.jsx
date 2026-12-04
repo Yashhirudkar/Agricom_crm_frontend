@@ -99,14 +99,8 @@ function normalizeQtyField(val) {
   return cleaned === "" ? "" : fromMilliUnits(toMilliUnits(cleaned));
 }
 
-function getEnquiryDestination(enquiry, savedDestinations = []) {
+function getEnquiryDestination(enquiry) {
   if (!enquiry) return "";
-  const responseDestination =
-    typeof enquiry.enquiryDestination === "string"
-      ? enquiry.enquiryDestination.trim()
-      : "";
-  if (responseDestination) return responseDestination;
-
   const defaultRoute = Array.isArray(enquiry.transportDetails)
     ? [...enquiry.transportDetails].sort(
         (a, b) => Number(a.sequence ?? 1) - Number(b.sequence ?? 1),
@@ -116,28 +110,62 @@ function getEnquiryDestination(enquiry, savedDestinations = []) {
     typeof defaultRoute?.destination === "string"
       ? defaultRoute.destination.trim()
       : "";
-  if (routeDestination) return routeDestination;
-
-  const savedDestination = (
-    Array.isArray(savedDestinations) ? savedDestinations : []
-  ).find(
-    (destination) => typeof destination === "string" && destination.trim(),
-  );
-  if (savedDestination) return savedDestination;
-  if (enquiry.shipmentMode === "SHIP") {
-    return enquiry.destinationPort || enquiry.podPort || "";
-  }
-  const city = [enquiry.destinationCity, enquiry.destinationZipCode]
-    .filter(Boolean)
-    .join(" ");
-  return (
-    [city, enquiry.destinationState, enquiry.destinationCountry]
-      .filter(Boolean)
-      .join(", ") ||
+  const responseDestination =
+    typeof enquiry.enquiryDestination === "string"
+      ? enquiry.enquiryDestination.trim()
+      : "";
+  const storedDestination = routeDestination || responseDestination;
+  const [storedLocation, storedZipCode] = storedDestination.split(/\s+-\s+/);
+  const storedParts = (storedLocation || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const storedPlace =
+    storedParts.length >= 3 || storedParts.length === 1
+      ? storedParts[0]
+      : "";
+  const storedCity =
+    storedParts.length >= 3
+      ? storedParts[1]
+      : storedParts.length === 2
+        ? storedParts[0]
+        : "";
+  const storedCountry =
+    storedParts.length >= 2
+      ? storedParts.slice(2).join(", ") || storedParts[1]
+      : "";
+  const country =
+    defaultRoute?.destinationCountry ||
+    enquiry.destinationCountry ||
+    storedCountry;
+  const state = enquiry.destinationState || "";
+  const city =
+    defaultRoute?.destinationCity ||
+    enquiry.destinationCity ||
+    storedCity;
+  const place =
+    defaultRoute?.destinationPlace ||
+    enquiry.destinationPlace ||
+    storedPlace ||
     enquiry.destinationPort ||
     enquiry.podPort ||
-    ""
-  );
+    "";
+  const zipCode =
+    defaultRoute?.destinationZipCode ||
+    enquiry.destinationZipCode ||
+    storedZipCode ||
+    "";
+  const destinationParts = [country, state, city, place, zipCode]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean);
+
+  if (destinationParts.length > 0) return destinationParts.join(", ");
+
+  if (responseDestination) return responseDestination;
+
+  if (routeDestination) return routeDestination;
+
+  return "";
 }
 
 function validate(form, isAutoNumber, bankValidation = {}) {
@@ -322,12 +350,6 @@ export default function ContractFormPage({ editId, viewId }) {
       try {
         const res = await salesContractApi.getOne(contractId);
         const c = res.data;
-        const [linkedEnquiry, savedEnquiryDestinations] = c.enquiryId
-          ? await Promise.all([
-              enquiryApi.getOne(c.enquiryId),
-              enquiriesApi.getDestinations(c.enquiryId),
-            ])
-          : [null, []];
         if (!active) return;
         const legacyEnquiryDestination =
           Boolean(c.enquiryId) &&
@@ -470,11 +492,7 @@ export default function ContractFormPage({ editId, viewId }) {
           enquiryDestination:
             c.enquiryDestination ||
             (destinationSelectionMode === "enquiry"
-              ? getEnquiryDestination(
-                  linkedEnquiry?.data || linkedEnquiry,
-                  savedEnquiryDestinations,
-                ) ||
-                c.destinationLocationName ||
+              ? c.destinationLocationName ||
                 c.portOfDischarge ||
                 ""
               : ""),
@@ -608,9 +626,19 @@ export default function ContractFormPage({ editId, viewId }) {
 
     const fillFromEnquiry = async () => {
       try {
-        const res = await enquiryApi.getOne(enquiryId);
+        const [res, routeDetails] = await Promise.all([
+          enquiryApi.getOne(enquiryId),
+          enquiriesApi.getTransportDetails(enquiryId),
+        ]);
         const eq = res.data;
         if (!eq || !active) return;
+        const enquiryWithRoutes = {
+          ...eq,
+          transportDetails:
+            Array.isArray(routeDetails) && routeDetails.length > 0
+              ? routeDetails
+              : eq.transportDetails,
+        };
 
         // Resolve the seller using enquiry data first, then the active workspace.
         let matchedSellerId = null;
@@ -782,13 +810,8 @@ export default function ContractFormPage({ editId, viewId }) {
             String(eq.shipmentType || "").toUpperCase()
           ] || mappedOriginMode;
 
-        const savedEnquiryDestinations =
-          await enquiriesApi.getDestinations(enquiryId);
-        if (!active) return;
-        const resolvedEnquiryDestination = getEnquiryDestination(
-          eq,
-          savedEnquiryDestinations,
-        );
+        const resolvedEnquiryDestination =
+          getEnquiryDestination(enquiryWithRoutes);
 
         setForm((f) => {
           const nextItems = mappedItems.length > 0 ? mappedItems : f.items;
