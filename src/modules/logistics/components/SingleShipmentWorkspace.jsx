@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import CompletedBadge from "@/components/badges/CompletedBadge";
+import { formatEnquiryFreight } from "@/utils/freightFormatters";
 
 export default function SingleShipmentWorkspace({
   shipment,
@@ -34,13 +35,43 @@ export default function SingleShipmentWorkspace({
   if (!shipment) return null;
 
   const sQuotes = shipment.quotes || [];
-  const prefQuote = shipment.preferredQuote || sQuotes.find((q) => q.isPreferred);
+  const shipmentSelectedFreightId =
+    shipment.selectedFreightId ??
+    (details?.logistics?.selectedFreightId &&
+    sQuotes.some((q) => Number(q.id) === Number(details.logistics.selectedFreightId))
+      ? details.logistics.selectedFreightId
+      : null);
+  const prefQuote =
+    shipment.preferredQuote ||
+    sQuotes.find((q) => Boolean(q.isPreferred)) ||
+    (shipmentSelectedFreightId != null
+      ? sQuotes.find((q) => Number(q.id) === Number(shipmentSelectedFreightId))
+      : null);
+  const enquiryFreightAmount = details?.enquiry?.freightAmount;
+  const hasEnquiryFreightAmount =
+    enquiryFreightAmount !== null &&
+    enquiryFreightAmount !== undefined &&
+    enquiryFreightAmount !== "";
+  const targetFreightAmount = hasEnquiryFreightAmount
+    ? enquiryFreightAmount
+    : prefQuote?.freightAmount;
+  const targetFreightCurrency = hasEnquiryFreightAmount
+    ? details?.enquiry?.freightCurrency || details?.enquiry?.bidCurrency
+    : prefQuote?.currency;
 
-  const isFreightFinalized =
-    Boolean(prefQuote) ||
-    ["Transport Assigned", "Ready For Shipment", "Shipment Created", "In Transit", "Delivered", "Closed"].includes(
-      details?.transport?.status || shipment.transportStatus || shipment.status
-    );
+  const isTransportOrShipmentCompleted = [
+    "Transport Assigned",
+    "Ready For Shipment",
+    "Shipment Created",
+    "In Transit",
+    "Delivered",
+    "Closed",
+    "Executed",
+    "Dispatched",
+    "Completed",
+  ].includes(details?.transport?.status || shipment.transportStatus || shipment.status);
+  const isManualPreferred = Boolean(prefQuote) && !Boolean(prefQuote.isAutoPreferred);
+  const isFreightFinalized = isManualPreferred || isTransportOrShipmentCompleted;
   const isShipmentOneTimeAllowed =
     isFreightFinalized && !canOverrideFreight && prefQuote && !prefQuote.oneTimeCompletedEditUsed;
   const isQuotesLocked =
@@ -71,6 +102,13 @@ export default function SingleShipmentWorkspace({
                     {shipment.status}
                   </span>
                 )}
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Target Freight:{" "}
+                  {formatEnquiryFreight(
+                    targetFreightAmount,
+                    targetFreightCurrency,
+                  )}
+                </span>
                 {isFreightFinalized && (
                   <CompletedBadge
                     isReadOnly={isQuotesLocked}
@@ -231,7 +269,7 @@ export default function SingleShipmentWorkspace({
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-md text-[10px] font-black uppercase bg-purple-600 text-white shadow-2xs">
-                  Locked
+                  {prefQuote.isAutoPreferred ? "Preferred" : "Locked"}
                 </span>
               </div>
             </div>
@@ -278,10 +316,18 @@ export default function SingleShipmentWorkspace({
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
                       {sQuotes.map((q) => {
-                        const isPreferred = q.isPreferred || (prefQuote && prefQuote.id === q.id);
+                        const isSelectedById =
+                          shipmentSelectedFreightId != null &&
+                          Number(shipmentSelectedFreightId) === Number(q.id);
+                        const isPreferred =
+                          Boolean(q.isPreferred) ||
+                          isSelectedById ||
+                          (prefQuote != null && Number(prefQuote.id) === Number(q.id));
                         const isExpiring = expiringSoonIds.includes(q.id);
                         const initials = getPartnerInitials ? getPartnerInitials(q.seller?.entityName) : "TP";
-                        const isQuoteFinalized = Boolean(q.isPreferred) || isFreightFinalized;
+                        const isQuoteFinalized =
+                          (Boolean(q.isPreferred) && !Boolean(q.isAutoPreferred)) ||
+                          isFreightFinalized;
                         const quoteOneTimeAllowed = isQuoteFinalized && !canOverrideFreight && !q.oneTimeCompletedEditUsed;
                         const quoteLocked = isQuoteFinalized && !canOverrideFreight && Boolean(q.oneTimeCompletedEditUsed);
 
@@ -370,28 +416,38 @@ export default function SingleShipmentWorkspace({
 
                             {/* Preferred Status */}
                             <td className="px-3 py-2 text-center">
-                              <button
-                                type="button"
-                                onClick={() => !isReadOnly && !quoteLocked && onSetPreferred(q.id)}
-                                disabled={isReadOnly || quoteLocked}
-                                title={
-                                  quoteLocked
-                                    ? "Freight allocation is finalized. Changing preferred quote requires freight_allocation:edit_completed permission."
-                                    : isPreferred
-                                    ? "Preferred Quote"
-                                    : "Select as Preferred"
-                                }
-                                className={`px-2.5 py-1 rounded-lg font-extrabold text-[10px] transition-all inline-flex items-center gap-1.5 ${
-                                  isPreferred
-                                    ? "bg-purple-600 text-white shadow-xs"
-                                    : quoteLocked
-                                    ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
-                                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border border-slate-200 cursor-pointer"
-                                }`}
-                              >
-                                <Star className={`h-3 w-3 ${isPreferred ? "fill-white" : ""}`} />
-                                <span>{isPreferred ? "Preferred" : "Select"}</span>
-                              </button>
+                              {isPreferred ? (
+                                <span
+                                  className="px-2.5 py-1 rounded-lg font-extrabold text-[10px] inline-flex items-center gap-1.5 bg-purple-600 text-white shadow-xs select-none"
+                                  title={
+                                    q.isAutoPreferred
+                                      ? "Preferred Freight (auto-selected for single quote)"
+                                      : "Preferred Quote"
+                                  }
+                                >
+                                  <Star className="h-3 w-3 fill-white" />
+                                  <span>Preferred</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => !isReadOnly && !quoteLocked && onSetPreferred(q.id)}
+                                  disabled={isReadOnly || quoteLocked}
+                                  title={
+                                    quoteLocked
+                                      ? "Freight allocation is finalized. Changing preferred quote requires freight_allocation:edit_completed permission."
+                                      : "Select as Preferred"
+                                  }
+                                  className={`px-2.5 py-1 rounded-lg font-extrabold text-[10px] transition-all inline-flex items-center gap-1.5 ${
+                                    quoteLocked
+                                      ? "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+                                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border border-slate-200 cursor-pointer"
+                                  }`}
+                                >
+                                  <Star className="h-3 w-3" />
+                                  <span>Select</span>
+                                </button>
+                              )}
                             </td>
 
                             {/* Actions */}

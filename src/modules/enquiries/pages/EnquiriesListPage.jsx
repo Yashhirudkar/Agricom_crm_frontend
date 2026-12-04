@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { selectUserType } from "@/store/slices/authSlice";
 import { selectActiveCompanyId } from "@/store/slices/companyContextSlice";
-import { Plus, MessageSquare, Check, AlertCircle } from "lucide-react";
+import { Plus, Check, AlertCircle } from "lucide-react";
 import { useEnquiries, useEnquiriesMasters } from "../hooks/useEnquiries";
 import { enquiriesApi } from "../services/enquiriesApi";
 import EnquiriesTable from "../components/EnquiriesTable";
@@ -42,7 +42,16 @@ export default function EnquiriesListPage() {
   // Transport Drawer state (View Only)
   const [transportEnquiry, setTransportEnquiry] = useState(null);
 
-  const activeQuery = useEnquiries(activeCompanyId, "NEW,PENDING,WAITING_RESPONSE,IN_PROGRESS", search, false, false, createdBy, productId, businessReference);
+  const activeQuery = useEnquiries(
+    activeCompanyId,
+    "NEW,PENDING,WAITING_RESPONSE,IN_PROGRESS",
+    search,
+    false,
+    false,
+    createdBy,
+    productId,
+    businessReference
+  );
   const { masters } = useEnquiriesMasters();
 
   const showToast = (msg, type = "success") => {
@@ -54,7 +63,8 @@ export default function EnquiriesListPage() {
   useEffect(() => {
     if (!enquiryIdParam) return;
     const id = enquiryIdParam;
-    enquiriesApi.getOne(id)
+    enquiriesApi
+      .getOne(id)
       .then((enquiry) => {
         if (!enquiry) return;
         const pId = enquiry.partner?.id || enquiry.partnerId || 0;
@@ -78,7 +88,6 @@ export default function EnquiriesListPage() {
       setIsViewMode(false);
       setIsFormOpen(true);
 
-      // Clean query parameter from history
       const url = new URL(window.location.href);
       url.searchParams.delete("new");
       window.history.replaceState({}, "", url.toString());
@@ -103,7 +112,7 @@ export default function EnquiriesListPage() {
     const pId = e.partner?.id || e.partnerId || e.partner_id || e.partner || 0;
     const pName = e.partner?.entityName || e.partnerName || e.partner_name || "Unknown Partner";
     const roleName = e.partner?.partnerRole?.name || e.roleName || e.role_name || "";
-    
+
     setFollowUpPartner({
       partner: { id: pId, entityName: pName, partnerRole: { name: roleName } },
       enquiryId: e.id,
@@ -112,86 +121,104 @@ export default function EnquiriesListPage() {
   };
 
   return (
-    <div className="p-6 md:p-8 max-w-[1600px] mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-full mx-auto space-y-4">
       {/* Toast */}
       {toast && (
-        <div className={`fixed top-5 right-5 z-[100] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white transition-all animate-in fade-in slide-in-from-top-4 duration-300 ${
-          toast.type === "error" ? "bg-red-500" : "bg-green-500"
-        }`}>
-          {toast.type === "error" ? <AlertCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}
-          {toast.msg}
+        <div
+          className={`fixed top-5 right-5 z-[100] flex items-center gap-2 px-4 py-2.5 rounded-md border text-xs font-medium text-white ${toast.type === "error"
+              ? "bg-red-600 border-red-700"
+              : "bg-gray-900 border-gray-800"
+            }`}
+        >
+          {toast.type === "error" ? (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          ) : (
+            <Check className="h-4 w-4 shrink-0 text-green-400" />
+          )}
+          <span>{toast.msg}</span>
         </div>
       )}
 
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-200">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-            <MessageSquare className="h-6 w-6 text-[#007aff]" />
-            Enquiries
-          </h1>
-          <p className="text-xs text-gray-400 font-medium mt-1">
+          <h1 className="text-xl font-semibold text-gray-900">Enquiries</h1>
+          <p className="text-xs text-gray-500 mt-0.5">
             Manage product enquiries and follow-ups.
           </p>
         </div>
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+
+        <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => router.push("/enquiries/view-orders")}
-            className="px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-xl flex items-center gap-2 text-xs font-semibold shadow-sm transition-colors cursor-pointer self-start sm:self-auto"
+            className="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md text-xs font-medium cursor-pointer"
           >
             View Completed Enquiries
           </button>
           <button
+            type="button"
             onClick={() => {
               setEditEnquiry(null);
               setIsViewMode(false);
               setIsFormOpen(true);
             }}
-            className="px-4 py-2 bg-[#007aff] hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl flex items-center gap-2 text-xs font-semibold shadow-sm shadow-blue-500/20 cursor-pointer transition-colors self-start sm:self-auto"
+            className="px-3.5 py-2 bg-[#007aff] hover:bg-blue-600 text-white rounded-md flex items-center gap-1.5 text-xs font-medium cursor-pointer"
           >
-            <Plus className="h-4 w-4" /> New Enquiry
+            <Plus className="h-4 w-4" />
+            New Enquiry
           </button>
         </div>
       </div>
 
-      {/* Active Enquiries Table */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        <EnquiriesFilter
-          search={search}
-          setSearch={setSearch}
-          businessReference={businessReference}
-          setBusinessReference={setBusinessReference}
-          createdBy={createdBy}
-          setCreatedBy={setCreatedBy}
-          productId={productId}
-          setProductId={setProductId}
-          masters={masters}
-          setPage={activeQuery.setPage}
-          total={activeQuery.total}
-        />
+      {/* Combined Filter + Table + Pagination Block */}
+      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        <div className="bg-gray-50/70 border-b border-gray-200">
+          <EnquiriesFilter
+            search={search}
+            setSearch={setSearch}
+            businessReference={businessReference}
+            setBusinessReference={setBusinessReference}
+            createdBy={createdBy}
+            setCreatedBy={setCreatedBy}
+            productId={productId}
+            setProductId={setProductId}
+            masters={masters}
+            setPage={activeQuery.setPage}
+            total={activeQuery.total}
+          />
+        </div>
 
-        <EnquiriesTable
-          enquiries={activeQuery.enquiries}
-          loading={activeQuery.loading}
-          highlightOverdue={true}
-          onSortBusinessReference={activeQuery.toggleBusinessReferenceSort}
-          onFollowUp={handleFollowUp}
-          onDelete={(e) => setDeleteTarget(e)}
-          onExecute={(e) => router.push(`/sales-contracts/new?enquiryId=${e.id}`)}
-          onEdit={(e) => {
-            setEditEnquiry(e);
-            setIsViewMode(false);
-            setIsFormOpen(true);
-          }}
-          onView={(e) => {
-            setEditEnquiry(e);
-            setIsViewMode(true);
-            setIsFormOpen(true);
-          }}
-          onOpenTransport={(e) => setTransportEnquiry(e)}
-        />
+        <div className="[&_th]:px-2.5 [&_td]:px-2.5 [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap">
+          <EnquiriesTable
+            enquiries={activeQuery.enquiries}
+            loading={activeQuery.loading}
+            highlightOverdue={true}
+            onSortBusinessReference={activeQuery.toggleBusinessReferenceSort}
+            onFollowUp={handleFollowUp}
+            onDelete={(e) => setDeleteTarget(e)}
+            onExecute={(e) => router.push(`/sales-contracts/new?enquiryId=${e.id}`)}
+            onEdit={(e) => {
+              setEditEnquiry(e);
+              setIsViewMode(false);
+              setIsFormOpen(true);
+            }}
+            onView={(e) => {
+              setEditEnquiry(e);
+              setIsViewMode(true);
+              setIsFormOpen(true);
+            }}
+            onOpenTransport={(e) => setTransportEnquiry(e)}
+          />
+        </div>
 
-        <Pagination currentPage={activeQuery.page} totalPages={activeQuery.totalPages} onPageChange={activeQuery.setPage} />
+        <div className="border-t border-gray-200 bg-gray-50/50">
+          <Pagination
+            currentPage={activeQuery.page}
+            totalPages={activeQuery.totalPages}
+            onPageChange={activeQuery.setPage}
+          />
+        </div>
       </div>
 
       {/* Confirm Delete Modal */}
@@ -228,7 +255,9 @@ export default function EnquiriesListPage() {
         isViewMode={isViewMode}
         onSaveSuccess={() => {
           activeQuery.fetchEnquiries();
-          showToast(editEnquiry ? "Enquiry updated successfully" : "Enquiry created successfully");
+          showToast(
+            editEnquiry ? "Enquiry updated successfully" : "Enquiry created successfully"
+          );
         }}
       />
 

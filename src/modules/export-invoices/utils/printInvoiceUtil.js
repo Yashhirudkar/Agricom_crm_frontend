@@ -72,7 +72,7 @@ export function printInvoiceElement(
     <style id="iframe-print-rules">
       @page {
         size: A4 portrait;
-        margin: 8mm 10mm 8mm 10mm;
+        margin: 0 10mm 5mm 10mm;
       }
       *, *::before, *::after {
         box-sizing: border-box;
@@ -104,7 +104,7 @@ export function printInvoiceElement(
         visibility: visible !important;
         display: flex !important;
         flex-direction: column !important;
-        justify-content: space-between !important;
+        justify-content: flex-start !important;
         min-height: 280mm !important;
       }
       .export-invoice-a4 * {

@@ -167,13 +167,15 @@ export default function TransportDrawer({
     return mode === "rail" || mode === "wagon" || mode.includes("rail") || mode.includes("wagon");
   }, [scOriginTransportMode]);
 
+  const isFromShipmentsManagement = effectiveFrom === "shipments";
+
   const isSingleShipmentMode = Boolean(
     effectiveTargetShipmentId ||
-    effectiveFrom === "shipments"
+    isFromShipmentsManagement
   );
 
   const isRailMultiSyncActive = Boolean(
-    effectiveFrom === "shipments" &&
+    isFromShipmentsManagement &&
     isSingleShipmentMode &&
     isRailOriginContract &&
     effectiveSelectedShipmentIds.length > 1 &&
@@ -517,7 +519,11 @@ export default function TransportDrawer({
     setShipmentNotFoundError(false);
     try {
       const sId = effectiveTargetShipmentId ? Number(effectiveTargetShipmentId) : undefined;
-      const res = await logisticsApi.getDetails(rawEnquiryId, sId);
+      const res = await logisticsApi.getDetails(
+        rawEnquiryId,
+        sId,
+        isFromShipmentsManagement ? { from: "shipments" } : {}
+      );
 
       // Handled business rule: If backend returned business response indicating freight not required, exit cleanly
       if (res?.data?.isBusinessRule || res?.data?.freightRequired === false) {
@@ -564,7 +570,7 @@ export default function TransportDrawer({
     } finally {
       setLoading(false);
     }
-  }, [enquiry, effectiveTargetShipmentId, shipment, onClose]);
+  }, [enquiry, effectiveTargetShipmentId, shipment, onClose, isFromShipmentsManagement]);
 
   useEffect(() => {
     if (isOpen && enquiry?.id) {
@@ -634,8 +640,14 @@ export default function TransportDrawer({
     const requestPayload = shouldSyncSelectedRail
       ? {
           ...payload,
+          workflowSource: "shipments_management",
           syncWorkflowSource: "shipments_management",
           syncShipmentIds: effectiveSelectedShipmentIds,
+        }
+      : isFromShipmentsManagement
+      ? {
+          ...payload,
+          workflowSource: "shipments_management",
         }
       : payload;
 
@@ -693,7 +705,7 @@ export default function TransportDrawer({
         toast.success("Freight quote added to evaluation matrix.");
       }
     }
-    loadDetails();
+    await loadDetails();
   };
 
   const handleDeleteQuote = async (quoteId) => {
@@ -706,9 +718,10 @@ export default function TransportDrawer({
         details.logistics.id,
         quoteId,
         shipmentId,
+        isFromShipmentsManagement ? { from: "shipments" } : {},
       );
       toast.success("Quote removed.");
-      loadDetails();
+      await loadDetails();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to delete quote.");
     }
@@ -726,7 +739,7 @@ export default function TransportDrawer({
         shipmentId,
       );
       toast.success("Preferred Quote selected & locked!");
-      loadDetails();
+      await loadDetails();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to lock preferred quote.");
     }

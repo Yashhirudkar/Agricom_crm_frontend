@@ -16,6 +16,57 @@ import {
   getPortOptions,
 } from "@/modules/logistics/utils/portMasterLocations";
 
+function normalizeLocationValue(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+function resolveRouteDestination(route = {}, locationRecords = []) {
+  const country = normalizeLocationValue(route.destinationCountry);
+  const city = normalizeLocationValue(route.destinationCity);
+  const place = normalizeLocationValue(route.destinationPlace);
+  const zipCode = normalizeLocationValue(route.destinationZipCode);
+
+  if (country || city || place || zipCode) {
+    return { country, city, place, zipCode };
+  }
+
+  const parsed = parseRouteLocation(route.destination || "");
+  if (!parsed.city && parsed.place && parsed.country) {
+    const matchesKnownCity = locationRecords.some(
+      (record) =>
+        normalizeLocationValue(record.countryName) === parsed.country &&
+        normalizeLocationValue(record.cityName) === parsed.place &&
+        (!record.portName ||
+          normalizeLocationValue(record.portName) !== parsed.place ||
+          normalizeLocationValue(record.portType) === "CUSTOM"),
+    );
+    if (matchesKnownCity) {
+      return {
+        country: parsed.country,
+        city: parsed.place,
+        place: "",
+        zipCode: parsed.zipCode,
+      };
+    }
+  }
+
+  if (!parsed.country && !parsed.city && parsed.place) {
+    const matchesKnownCountry = locationRecords.some(
+      (record) => normalizeLocationValue(record.countryName) === parsed.place,
+    );
+    if (matchesKnownCountry) {
+      return {
+        country: parsed.place,
+        city: "",
+        place: "",
+        zipCode: parsed.zipCode,
+      };
+    }
+  }
+
+  return parsed;
+}
+
 /**
  * Repeatable Transport Details Grid
  * Columns: Place of Loading (POL)* | Shipment Type / Incoterm* | Destination* | Freight Required (auto) | Actions
@@ -83,23 +134,50 @@ export default function TransportDetailsGrid({
     if (isView) return;
     const updated = (routes || []).map((r, idx) => {
       if (idx !== index) return r;
-      const parsedDestination = parseRouteLocation(r.destination || "");
       const next = {
         ...r,
         [field]: value,
       };
-      if (field === "destinationCountry") {
-        next.destinationCity = "";
-        next.destinationPlace = "";
-      } else if (field === "destinationCity") {
-        next.destinationPlace = "";
-      }
       if (field.startsWith("destination")) {
+        const currentDest = resolveRouteDestination(r, locationRecords);
+        if (field === "destinationCountry") {
+          next.destinationCountry = value;
+          next.destinationCity = "";
+          next.destinationPlace = "";
+          next.destinationZipCode = currentDest.zipCode;
+        } else if (field === "destinationCity") {
+          next.destinationCountry = currentDest.country;
+          next.destinationCity = value;
+          const validPlacesForCity = getPortOptions(
+            locationRecords,
+            currentDest.country,
+            value,
+          );
+          next.destinationPlace =
+            !value ||
+            (currentDest.place &&
+              validPlacesForCity.some(
+                (option) => option.value === currentDest.place,
+              ))
+              ? currentDest.place
+              : "";
+          next.destinationZipCode = currentDest.zipCode;
+        } else if (field === "destinationPlace") {
+          next.destinationCountry = currentDest.country;
+          next.destinationCity = currentDest.city;
+          next.destinationPlace = value;
+          next.destinationZipCode = currentDest.zipCode;
+        } else if (field === "destinationZipCode") {
+          next.destinationCountry = currentDest.country;
+          next.destinationCity = currentDest.city;
+          next.destinationPlace = currentDest.place;
+          next.destinationZipCode = value;
+        }
         next.destination = formatDestinationLocation({
-          country: next.destinationCountry || (field === "destinationCountry" ? "" : parsedDestination.country),
-          city: next.destinationCity || (field === "destinationCountry" || field === "destinationCity" ? "" : parsedDestination.city),
-          place: next.destinationPlace || (field === "destinationCountry" || field === "destinationCity" || field === "destinationPlace" ? "" : parsedDestination.place),
-          zipCode: next.destinationZipCode || (field === "destinationZipCode" ? "" : parsedDestination.zipCode),
+          country: next.destinationCountry,
+          city: next.destinationCity,
+          place: next.destinationPlace,
+          zipCode: next.destinationZipCode,
         });
       }
       return next;
@@ -109,24 +187,36 @@ export default function TransportDetailsGrid({
 
   const handleCreateDestinationLocation = async (index, field, inputValue) => {
     const route = routes[index];
-    const countryName =
-      route?.destinationCountry ||
-      parseRouteLocation(route?.destination || "").country;
+    const resolvedDestination = resolveRouteDestination(route, locationRecords);
+    const countryName = resolvedDestination.country;
     const cityName = field === "destinationCity"
       ? inputValue.trim()
-      : route?.destinationCity || parseRouteLocation(route?.destination || "").city;
+      : resolvedDestination.city;
     const placeName = field === "destinationPlace" ? inputValue.trim() : undefined;
-    if (!countryName || !cityName?.trim() || (field === "destinationPlace" && !placeName)) return;
+    if (
+      !countryName ||
+      (field === "destinationCity" && !cityName?.trim()) ||
+      (field === "destinationPlace" && !placeName)
+    ) {
+      return;
+    }
 
     try {
       const response = await portsApi.createDestinationLocation({
         countryName,
-        cityName: cityName.trim(),
+        ...(cityName?.trim() ? { cityName: cityName.trim() } : {}),
         ...(placeName !== undefined ? { placeName: placeName.trim() } : {}),
       });
       const savedLocation = response?.data;
       if (!savedLocation)
         throw new Error("The saved destination location was not returned.");
+
+      const savedCityName = normalizeLocationValue(savedLocation.cityName || cityName);
+      const savedPlaceName = normalizeLocationValue(
+        field === "destinationPlace"
+          ? savedLocation.placeName || placeName
+          : savedLocation.placeName,
+      );
 
       setLocationRecords((current) => [
         ...current,
@@ -134,18 +224,15 @@ export default function TransportDetailsGrid({
           id: `custom-${savedLocation.id}`,
           countryId: savedLocation.countryId,
           countryName,
-          cityName: savedLocation.cityName,
-          portName: savedLocation.placeName,
+          cityName: savedCityName || null,
+          portName: savedPlaceName || null,
           portType: "CUSTOM",
         },
       ]);
       handleFieldChange(
         index,
         field,
-        (field === "destinationCity"
-          ? savedLocation.cityName
-          : savedLocation.placeName
-        ).toUpperCase(),
+        field === "destinationCity" ? savedCityName : savedPlaceName,
       );
       toast.success(
         `${field === "destinationCity" ? "City" : "Place"} saved for ${countryName}.`,
@@ -224,11 +311,22 @@ export default function TransportDetailsGrid({
             ) : (
               normalizedRoutes.map((route, idx) => {
                 const freightReq = isFreightRequiredForIncoterm(route.incoterm);
-                const parsedDestination = parseRouteLocation(route.destination || "");
-                const destinationCountry = route.destinationCountry || parsedDestination.country;
-                const destinationCity = route.destinationCity || parsedDestination.city;
-                const destinationPlace = route.destinationPlace || parsedDestination.place;
-                const destinationZipCode = route.destinationZipCode || parsedDestination.zipCode;
+                const {
+                  country: destinationCountry,
+                  city: destinationCity,
+                  place: destinationPlace,
+                  zipCode: destinationZipCode,
+                } = resolveRouteDestination(route, locationRecords);
+                const countryOptions = getPortCountryOptions(locationRecords);
+                const hasSelectedCountry =
+                  !destinationCountry ||
+                  countryOptions.some((country) => country.value === destinationCountry);
+                const cityOptions = getPortCityOptions(locationRecords, destinationCountry);
+                const placeOptions = getPortOptions(
+                  locationRecords,
+                  destinationCountry,
+                  destinationCity,
+                );
                 return (
                   <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-2 px-3 text-center text-xs font-mono text-gray-400">
@@ -324,15 +422,25 @@ export default function TransportDetailsGrid({
                             className="w-full px-2 py-1.5 text-xs text-gray-800 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#007aff] transition-all cursor-pointer font-medium"
                           >
                             <option value="">Country *</option>
-                            {getPortCountryOptions(locationRecords).map((country) => (
+                            {!hasSelectedCountry && (
+                              <option value={destinationCountry}>{destinationCountry}</option>
+                            )}
+                            {countryOptions.map((country) => (
                               <option key={country.value} value={country.value}>
                                 {country.label}
                               </option>
                             ))}
                           </select>
                           <CreatableSelect
-                            value={destinationCity ? { value: destinationCity, label: destinationCity } : null}
-                            options={getPortCityOptions(locationRecords, destinationCountry)}
+                            value={
+                              cityOptions.find(
+                                (option) => option.value === destinationCity,
+                              ) ||
+                              (destinationCity
+                                ? { value: destinationCity, label: destinationCity }
+                                : null)
+                            }
+                            options={cityOptions}
                             onChange={(option) => handleFieldChange(idx, "destinationCity", option?.value?.toUpperCase() || "")}
                             onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationCity", value)}
                             isDisabled={locationsLoading || !destinationCountry}
@@ -345,11 +453,18 @@ export default function TransportDetailsGrid({
                             className="min-w-0"
                           />
                           <CreatableSelect
-                            value={destinationPlace ? { value: destinationPlace, label: destinationPlace } : null}
-                            options={getPortOptions(locationRecords, destinationCountry, destinationCity)}
+                            value={
+                              placeOptions.find(
+                                (option) => option.value === destinationPlace,
+                              ) ||
+                              (destinationPlace
+                                ? { value: destinationPlace, label: destinationPlace }
+                                : null)
+                            }
+                            options={placeOptions}
                             onChange={(option) => handleFieldChange(idx, "destinationPlace", option?.value?.toUpperCase() || "")}
                             onCreateOption={(value) => handleCreateDestinationLocation(idx, "destinationPlace", value)}
-                            isDisabled={locationsLoading || !destinationCity}
+                            isDisabled={locationsLoading || !destinationCountry}
                             isClearable
                             formatCreateLabel={(value) => `+ Add "${value}"`}
                             placeholder="Place"

@@ -12,13 +12,15 @@ function ShipmentTransportWorkspaceContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const shipmentId = String(params?.shipmentId || "");
+  const urlFrom = searchParams?.get("from") || null;
+  const isFromShipments = urlFrom === "shipments";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [workspace, setWorkspace] = useState(null);
   const [shipment, setShipment] = useState(null);
 
   const selectedShipmentIds = useMemo(() => {
-    if (searchParams?.get("from") !== "shipments") return [];
+    if (!isFromShipments) return [];
     const raw = searchParams?.get("selectedShipmentIds");
     if (!raw) return [];
     const parsed = Array.from(
@@ -32,7 +34,7 @@ function ShipmentTransportWorkspaceContent() {
     const currentId = Number(shipmentId);
     if (parsed.length <= 1 || !parsed.includes(currentId)) return [];
     return parsed;
-  }, [searchParams, shipmentId]);
+  }, [isFromShipments, searchParams, shipmentId]);
 
   useEffect(() => {
     if (!shipmentId) return;
@@ -43,7 +45,10 @@ function ShipmentTransportWorkspaceContent() {
       setError("");
       try {
         const [workspaceRes, shipmentRes] = await Promise.all([
-          logisticsApi.getShipmentWorkspace(shipmentId),
+          logisticsApi.getShipmentWorkspace(
+            shipmentId,
+            isFromShipments ? { from: "shipments" } : undefined
+          ),
           shipmentsApi.getShipment(shipmentId),
         ]);
         if (cancelled) return;
@@ -61,7 +66,7 @@ function ShipmentTransportWorkspaceContent() {
     return () => {
       cancelled = true;
     };
-  }, [shipmentId]);
+  }, [shipmentId, isFromShipments]);
 
   const handleClose = () => {
     router.push("/sales/shipments");
@@ -108,7 +113,7 @@ function ShipmentTransportWorkspaceContent() {
       onClose={handleClose}
       enquiry={enquiry}
       targetShipmentId={shipmentId}
-      fromSource="shipments"
+      fromSource={urlFrom}
       shipment={shipment}
       selectedShipmentIds={selectedShipmentIds}
     />

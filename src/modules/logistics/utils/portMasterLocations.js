@@ -32,7 +32,10 @@ export function getPortCityOptions(records = [], country = "") {
   const countryName = normalize(country);
   return makeOptions(
     records
-      .filter((record) => normalize(record.countryName) === countryName)
+      .filter(
+        (record) =>
+          !countryName || normalize(record.countryName) === countryName,
+      )
       .map((record) => normalize(record.cityName)),
   );
 }
@@ -44,7 +47,7 @@ export function getPortOptions(records = [], country = "", city = "") {
     records
       .filter(
         (record) =>
-          normalize(record.countryName) === countryName &&
+          (!countryName || normalize(record.countryName) === countryName) &&
           (!cityName || normalize(record.cityName) === cityName),
       )
       .map((record) => normalize(record.portName)),

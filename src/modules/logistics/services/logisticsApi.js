@@ -12,17 +12,30 @@ export const logisticsApi = {
   unhideEnquiry: (enquiryId) => axiosClient.delete(`/logistics/enquiry/${enquiryId}/hide`),
   getAllFreightQuotes: (params) => axiosClient.get("/logistics/quotes", { params }),
   getDirectQuoteLocationOptions: () => axiosClient.get("/logistics/quotes/location-options"),
-  getDetails: (enquiryId, shipmentId) => axiosClient.get(`/logistics/enquiry/${enquiryId}`, { params: shipmentId ? { shipmentId } : {} }),
-  getShipmentWorkspace: (shipmentId) => axiosClient.get(`/logistics/shipments/${shipmentId}/workspace`),
+  getDetails: (enquiryId, shipmentId, extraParams = {}) =>
+    axiosClient.get(`/logistics/enquiry/${enquiryId}`, {
+      params: {
+        ...(shipmentId ? { shipmentId } : {}),
+        ...(extraParams || {}),
+      },
+    }),
+  getShipmentWorkspace: (shipmentId, params) =>
+    axiosClient.get(
+      `/logistics/shipments/${shipmentId}/workspace`,
+      params ? { params } : undefined,
+    ),
   addFreightQuote: (id, data) => axiosClient.post(`/logistics/${id}/quotes`, data),
   addDirectFreightQuote: (data) => axiosClient.post(`/logistics/direct-quotes`, data),
   updateDirectFreightQuote: (quoteId, data) => axiosClient.patch(`/logistics/direct-quotes/${quoteId}`, data),
   deleteDirectFreightQuote: (quoteId) => axiosClient.delete(`/logistics/direct-quotes/${quoteId}`),
   updateFreightQuote: (id, quoteId, data) =>
     axiosClient.patch(`/logistics/${id}/quotes/${quoteId}`, data),
-  deleteFreightQuote: (id, quoteId, shipmentId) =>
+  deleteFreightQuote: (id, quoteId, shipmentId, extraParams = {}) =>
     axiosClient.delete(`/logistics/${id}/quotes/${quoteId}`, {
-      params: shipmentId ? { shipmentId } : {},
+      params: {
+        ...(shipmentId ? { shipmentId } : {}),
+        ...(extraParams || {}),
+      },
     }),
   setPreferredQuote: (id, quoteId, shipmentId) =>
     axiosClient.patch(

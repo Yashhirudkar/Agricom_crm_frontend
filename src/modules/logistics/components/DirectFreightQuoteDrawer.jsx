@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Save, AlertCircle, PackageOpen, Plus, Trash2 } from "lucide-react";
+import { X, Save, AlertCircle, Plus, Trash2 } from "lucide-react";
 import SearchablePartnerSelect from "@/components/common/SearchablePartnerSelect";
 import CountrySelect from "@/components/common/CountrySelect";
 import axiosClient from "@/lib/axios";
@@ -53,7 +53,10 @@ export default function DirectFreightQuoteDrawer({
 }) {
   useEscapeKey(onClose, isOpen);
 
-  const isFinalized = quote?.status === "Finalized" || quote?.status === "Completed" || Boolean(quote?.isPreferred);
+  const isFinalized =
+    quote?.status === "Finalized" ||
+    quote?.status === "Completed" ||
+    Boolean(quote?.isPreferred);
   const finalizationLock = useFinalizationLock({
     status: isFinalized ? "Completed" : quote?.status,
     module: "freight_allocation",
@@ -64,7 +67,7 @@ export default function DirectFreightQuoteDrawer({
   const canOverride = finalizationLock.canOverride;
 
   const [productId, setProductId] = useState("");
-  
+
   const [routes, setRoutes] = useState([
     {
       origin: "",
@@ -84,23 +87,23 @@ export default function DirectFreightQuoteDrawer({
           currency: "INR",
           amount: "",
           validTill: "",
-          status: "Active"
-        }
-      ]
-    }
+          status: "Active",
+        },
+      ],
+    },
   ]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [productOptionsList, setProductOptionsList] = useState([]);
-  const { data: currencies = [], isLoading: currenciesLoading } = useCurrencyMaster({
+  const { data: currencies = [] } = useCurrencyMaster({
     enabled: isOpen,
   });
 
   const currencyOptions = useMemo(() => {
     return currencies.map((c) => ({
       value: c.code,
-      label: `${c.code} - ${c.name}`
+      label: `${c.code} - ${c.name}`,
     }));
   }, [currencies]);
 
@@ -116,6 +119,7 @@ export default function DirectFreightQuoteDrawer({
     ],
     [locationRecords, savedQuoteLocationRecords.origin, routes],
   );
+
   const destinationLocationRecords = useMemo(
     () => [
       ...locationRecords,
@@ -132,35 +136,46 @@ export default function DirectFreightQuoteDrawer({
   const reactSelectStyles = {
     control: (base, state) => ({
       ...base,
-      minHeight: "36px",
-      height: "36px",
-      borderRadius: "0.75rem",
-      borderColor: state.isFocused ? "#4f46e5" : "#e2e8f0",
-      boxShadow: state.isFocused ? "0 0 0 1px #4f46e5" : "none",
+      minHeight: "34px",
+      height: "34px",
+      borderRadius: "6px",
+      borderColor: state.isFocused ? "#2563eb" : "#d1d5db",
+      boxShadow: state.isFocused ? "0 0 0 1px #2563eb" : "none",
       fontSize: "0.75rem",
-      fontWeight: "700",
-      backgroundColor: "white",
-      "&:hover": { borderColor: state.isFocused ? "#4f46e5" : "#cbd5e1" },
+      fontWeight: "500",
+      backgroundColor: isReadOnly ? "#f9fafb" : "#ffffff",
+      "&:hover": { borderColor: state.isFocused ? "#2563eb" : "#9ca3af" },
     }),
-    valueContainer: (base) => ({ ...base, padding: "0 10px" }),
-    input: (base) => ({ ...base, margin: 0, padding: 0 }),
+    valueContainer: (base) => ({ ...base, padding: "0 8px" }),
+    input: (base) => ({ ...base, margin: 0, padding: 0, fontSize: "0.75rem" }),
     indicatorSeparator: () => ({ display: "none" }),
-    dropdownIndicator: (base) => ({ ...base, padding: "6px" }),
-    singleValue: (base) => ({ ...base, color: "#0f172a" }),
+    dropdownIndicator: (base) => ({
+      ...base,
+      padding: "4px 6px",
+      color: "#6b7280",
+      "& svg": { width: "14px", height: "14px" },
+    }),
+    clearIndicator: (base) => ({ ...base, padding: "4px", color: "#9ca3af" }),
+    singleValue: (base) => ({ ...base, color: "#111827" }),
+    placeholder: (base) => ({ ...base, color: "#9ca3af", fontSize: "0.75rem" }),
     option: (base, state) => ({
       ...base,
       fontSize: "0.75rem",
-      fontWeight: "600",
-      backgroundColor: state.isSelected ? "#4f46e5" : state.isFocused ? "#eef2ff" : "white",
-      color: state.isSelected ? "white" : "#1e293b",
+      fontWeight: "500",
+      backgroundColor: state.isSelected
+        ? "#2563eb"
+        : state.isFocused
+          ? "#f3f4f6"
+          : "#ffffff",
+      color: state.isSelected ? "#ffffff" : "#1f2937",
       cursor: "pointer",
-      "&:active": { backgroundColor: "#e0e7ff" },
+      padding: "6px 10px",
     }),
     menu: (base) => ({
       ...base,
-      borderRadius: "0.75rem",
+      borderRadius: "6px",
       overflow: "hidden",
-      boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+      boxShadow: "0 4px 12px rgba(0, 0, 0, 0.08)",
       zIndex: 9999,
       width: "max-content",
       minWidth: "100%",
@@ -170,22 +185,11 @@ export default function DirectFreightQuoteDrawer({
 
   const locationSelectStyles = {
     ...reactSelectStyles,
-    control: (base, state) => ({
-      ...reactSelectStyles.control(base, state),
-      minHeight: "34px",
-      height: "34px",
-      borderRadius: "0.5rem",
-      backgroundColor: isReadOnly ? "#f8fafc" : "white",
-    }),
-    valueContainer: (base) => ({
-      ...base,
-      padding: "0 8px",
-    }),
     singleValue: (base) => ({
       ...base,
-      color: "#0f172a",
+      color: "#111827",
       fontSize: "0.75rem",
-      fontWeight: "700",
+      fontWeight: "500",
       textTransform: "uppercase",
     }),
     input: (base) => ({
@@ -193,37 +197,32 @@ export default function DirectFreightQuoteDrawer({
       margin: 0,
       padding: 0,
       fontSize: "0.75rem",
-      fontWeight: "600",
       textTransform: "uppercase",
     }),
     placeholder: (base) => ({
       ...base,
       fontSize: "0.75rem",
-      color: "#94a3b8",
+      color: "#9ca3af",
       textTransform: "uppercase",
-      fontWeight: "500",
     }),
     option: (base, state) => ({
       ...reactSelectStyles.option(base, state),
-      fontSize: "0.75rem",
-      fontWeight: "600",
       textTransform: "uppercase",
-      padding: "6px 10px",
     }),
     noOptionsMessage: (base) => ({
       ...base,
       fontSize: "0.75rem",
-      color: "#64748b",
-      fontWeight: "600",
+      color: "#6b7280",
       padding: "8px",
     }),
   };
 
   useEffect(() => {
     if (isOpen) {
-      axiosClient.get("/masters/products/options", { params: { limit: 100, isActive: true } })
-        .then(res => setProductOptionsList(res.data?.data || []))
-        .catch(err => console.warn(err));
+      axiosClient
+        .get("/masters/products/options", { params: { limit: 100, isActive: true } })
+        .then((res) => setProductOptionsList(res.data?.data || []))
+        .catch((err) => console.warn(err));
     }
   }, [isOpen]);
 
@@ -232,40 +231,52 @@ export default function DirectFreightQuoteDrawer({
       if (quote && quote.id) {
         setProductId(quote.productId || "");
         if (quote.freightRoutes && quote.freightRoutes.length > 0) {
-          setRoutes(quote.freightRoutes.map(r => {
-            const origParsed = parseDirectRouteLocation(r.origin || "", [
-              ...locationRecords,
-              ...(savedQuoteLocationRecords.origin || []),
-            ]);
-            const destParsed = parseDirectRouteLocation(r.destination || "", [
-              ...locationRecords,
-              ...(savedQuoteLocationRecords.destination || []),
-            ]);
-            return {
-              origin: r.origin || "",
-              destination: r.destination || "",
-              originCountry: origParsed.country || "",
-              originCity: origParsed.city || "",
-              originPlace: origParsed.place || "",
-              destCountry: destParsed.country || "",
-              destCity: destParsed.city || "",
-              destPlace: destParsed.place || "",
-              destZip: destParsed.zipCode || "",
-              rates: r.rates && r.rates.length > 0 ? r.rates.map(rate => ({
-                partnerId: rate.partnerId || "",
-                equipment: rate.equipment || "",
-                transitDays: rate.transitDays || "",
-                currency: rate.currency || "INR",
-                amount: rate.amount || "",
-                validTill: rate.validTill ? rate.validTill.split("T")[0] : "",
-                status: rate.status || "Active"
-              })) : [
-                { partnerId: "", equipment: "", transitDays: "", currency: "INR", amount: "", validTill: "", status: "Active" }
-              ]
-            };
-          }));
+          setRoutes(
+            quote.freightRoutes.map((r) => {
+              const origParsed = parseDirectRouteLocation(r.origin || "", [
+                ...locationRecords,
+                ...(savedQuoteLocationRecords.origin || []),
+              ]);
+              const destParsed = parseDirectRouteLocation(r.destination || "", [
+                ...locationRecords,
+                ...(savedQuoteLocationRecords.destination || []),
+              ]);
+              return {
+                origin: r.origin || "",
+                destination: r.destination || "",
+                originCountry: origParsed.country || "",
+                originCity: origParsed.city || "",
+                originPlace: origParsed.place || "",
+                destCountry: destParsed.country || "",
+                destCity: destParsed.city || "",
+                destPlace: destParsed.place || "",
+                destZip: destParsed.zipCode || "",
+                rates:
+                  r.rates && r.rates.length > 0
+                    ? r.rates.map((rate) => ({
+                      partnerId: rate.partnerId || "",
+                      equipment: rate.equipment || "",
+                      transitDays: rate.transitDays || "",
+                      currency: rate.currency || "INR",
+                      amount: rate.amount || "",
+                      validTill: rate.validTill ? rate.validTill.split("T")[0] : "",
+                      status: rate.status || "Active",
+                    }))
+                    : [
+                      {
+                        partnerId: "",
+                        equipment: "",
+                        transitDays: "",
+                        currency: "INR",
+                        amount: "",
+                        validTill: "",
+                        status: "Active",
+                      },
+                    ],
+              };
+            }),
+          );
         } else {
-          // Legacy mapping
           const orig = quote.origin || quote.loadingPoint || "";
           const dest = quote.destination || "";
           const origParsed = parseDirectRouteLocation(orig, [
@@ -276,26 +287,30 @@ export default function DirectFreightQuoteDrawer({
             ...locationRecords,
             ...(savedQuoteLocationRecords.destination || []),
           ]);
-          setRoutes([{
-            origin: orig,
-            destination: dest,
-            originCountry: origParsed.country || "",
-            originCity: origParsed.city || "",
-            originPlace: origParsed.place || "",
-            destCountry: destParsed.country || "",
-            destCity: destParsed.city || "",
-            destPlace: destParsed.place || "",
-            destZip: destParsed.zipCode || "",
-            rates: [{
-              partnerId: quote.sellerId || "",
-              equipment: quote.vehicleType || "",
-              transitDays: quote.transitDays || "",
-              currency: quote.currency || "INR",
-              amount: quote.freightAmount || "",
-              validTill: quote.validityDate ? quote.validityDate.split("T")[0] : "",
-              status: "Active"
-            }]
-          }]);
+          setRoutes([
+            {
+              origin: orig,
+              destination: dest,
+              originCountry: origParsed.country || "",
+              originCity: origParsed.city || "",
+              originPlace: origParsed.place || "",
+              destCountry: destParsed.country || "",
+              destCity: destParsed.city || "",
+              destPlace: destParsed.place || "",
+              destZip: destParsed.zipCode || "",
+              rates: [
+                {
+                  partnerId: quote.sellerId || "",
+                  equipment: quote.vehicleType || "",
+                  transitDays: quote.transitDays || "",
+                  currency: quote.currency || "INR",
+                  amount: quote.freightAmount || "",
+                  validTill: quote.validityDate ? quote.validityDate.split("T")[0] : "",
+                  status: "Active",
+                },
+              ],
+            },
+          ]);
         }
       } else {
         setProductId("");
@@ -318,10 +333,10 @@ export default function DirectFreightQuoteDrawer({
                 currency: "INR",
                 amount: "",
                 validTill: "",
-                status: "Active"
-              }
-            ]
-          }
+                status: "Active",
+              },
+            ],
+          },
         ]);
       }
       setError("");
@@ -329,18 +344,31 @@ export default function DirectFreightQuoteDrawer({
   }, [isOpen, quote, locationRecords, savedQuoteLocationRecords]);
 
   const handleAddRoute = () => {
-    setRoutes([...routes, {
-      origin: "",
-      destination: "",
-      originCountry: "",
-      originCity: "",
-      originPlace: "",
-      destCountry: "",
-      destCity: "",
-      destPlace: "",
-      destZip: "",
-      rates: [{ partnerId: "", equipment: "", transitDays: "", currency: "INR", amount: "", validTill: "", status: "Active" }]
-    }]);
+    setRoutes([
+      ...routes,
+      {
+        origin: "",
+        destination: "",
+        originCountry: "",
+        originCity: "",
+        originPlace: "",
+        destCountry: "",
+        destCity: "",
+        destPlace: "",
+        destZip: "",
+        rates: [
+          {
+            partnerId: "",
+            equipment: "",
+            transitDays: "",
+            currency: "INR",
+            amount: "",
+            validTill: "",
+            status: "Active",
+          },
+        ],
+      },
+    ]);
   };
 
   const handleRemoveRoute = (index) => {
@@ -352,7 +380,13 @@ export default function DirectFreightQuoteDrawer({
   const handleAddRate = (routeIndex) => {
     const newRoutes = [...routes];
     newRoutes[routeIndex].rates.push({
-      partnerId: "", equipment: "", transitDays: "", currency: "INR", amount: "", validTill: "", status: "Active"
+      partnerId: "",
+      equipment: "",
+      transitDays: "",
+      currency: "INR",
+      amount: "",
+      validTill: "",
+      status: "Active",
     });
     setRoutes(newRoutes);
   };
@@ -431,15 +465,19 @@ export default function DirectFreightQuoteDrawer({
     setError("");
     try {
       if (routes.length === 0) throw new Error("At least one route is required.");
-      
-      const payloadRoutes = routes.map(route => {
+
+      const payloadRoutes = routes.map((route) => {
         const originVal = (
           formatOriginLocation({
             country: route.originCountry,
             city: route.originCity,
             place: route.originPlace,
-          }) || route.origin || ""
-        ).trim().toUpperCase();
+          }) ||
+          route.origin ||
+          ""
+        )
+          .trim()
+          .toUpperCase();
 
         const destVal = (
           formatDestinationLocation({
@@ -447,19 +485,28 @@ export default function DirectFreightQuoteDrawer({
             city: route.destCity,
             place: route.destPlace,
             zipCode: route.destZip,
-          }) || route.destination || ""
-        ).trim().toUpperCase();
+          }) ||
+          route.destination ||
+          ""
+        )
+          .trim()
+          .toUpperCase();
 
-        if (!route.originCountry?.trim()) throw new Error("Origin Country is required for all routes.");
+        if (!route.originCountry?.trim())
+          throw new Error("Origin Country is required for all routes.");
         if (!originVal) throw new Error("Origin is required for all routes.");
-        if (!route.destCountry?.trim()) throw new Error("Destination Country is required for all routes.");
+        if (!route.destCountry?.trim())
+          throw new Error("Destination Country is required for all routes.");
         if (!destVal) throw new Error("Destination is required for all routes.");
-        if (route.rates.length === 0) throw new Error("At least one quote is required for each route.");
-        
-        const mappedRates = route.rates.map(rate => {
-          if (!rate.partnerId) throw new Error("Transport Partner is required for all quotes.");
-          if (!rate.currency || !rate.amount) throw new Error("Amount and currency are required for all quotes.");
-          
+        if (route.rates.length === 0)
+          throw new Error("At least one quote is required for each route.");
+
+        const mappedRates = route.rates.map((rate) => {
+          if (!rate.partnerId)
+            throw new Error("Transport Partner is required for all quotes.");
+          if (!rate.currency || !rate.amount)
+            throw new Error("Amount and currency are required for all quotes.");
+
           return {
             partnerId: Number(rate.partnerId),
             equipment: rate.equipment?.trim() || undefined,
@@ -467,14 +514,14 @@ export default function DirectFreightQuoteDrawer({
             currency: rate.currency,
             amount: parseFloat(rate.amount),
             validTill: rate.validTill || new Date().toISOString().split("T")[0],
-            status: rate.status || "Active"
+            status: rate.status || "Active",
           };
         });
-        
+
         return {
           origin: originVal,
           destination: destVal,
-          rates: mappedRates
+          rates: mappedRates,
         };
       });
 
@@ -488,7 +535,9 @@ export default function DirectFreightQuoteDrawer({
       await onSave(payload);
     } catch (err) {
       console.error(err);
-      setError(err.message || err.response?.data?.message || "Failed to save direct freight quote.");
+      setError(
+        err.message || err.response?.data?.message || "Failed to save direct freight quote.",
+      );
     } finally {
       setLoading(false);
     }
@@ -500,93 +549,121 @@ export default function DirectFreightQuoteDrawer({
 
   return (
     <>
-      <div className="fixed inset-0 z-[60] bg-slate-800/40 backdrop-blur-xs transition-opacity" onClick={onClose} />
-      <div className="fixed inset-y-0 right-0 z-[70] w-full md:w-[60vw] md:min-w-[760px] lg:min-w-[860px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-in slide-in-from-right">
-        
+      <div
+        className="fixed inset-0 z-[60] bg-black/35 transition-opacity"
+        onClick={onClose}
+      />
+      <div className="fixed inset-y-0 right-0 z-[70] w-full md:w-[60vw] md:min-w-[760px] lg:min-w-[860px] bg-white border-l border-gray-200 shadow-xl flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0 bg-slate-50/50">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm shadow-indigo-500/20">
-              <PackageOpen className="h-5 w-5" />
+        <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between shrink-0 bg-white">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-gray-900">
+                {isReadOnly
+                  ? `View Direct Quote (${quote?.quoteNumber || ""})`
+                  : isEditing
+                    ? `Edit Direct Quote (${quote.quoteNumber})`
+                    : "New Direct Freight Quote"}
+              </h3>
+              {isFinalized && (
+                <CompletedBadge
+                  isReadOnly={isReadOnly}
+                  isOneTimeAllowed={isOneTimeAllowed}
+                  canOverride={canOverride}
+                />
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-[13px] font-extrabold text-slate-900 uppercase tracking-tight">
-                  {isReadOnly ? `View Direct Quote (${quote?.quoteNumber || ""})` : isEditing ? `Revise Direct Quote (${quote.quoteNumber})` : "New Direct Quote"}
-                </h3>
-                {isFinalized && (
-                  <CompletedBadge
-                    isReadOnly={isReadOnly}
-                    isOneTimeAllowed={isOneTimeAllowed}
-                    canOverride={canOverride}
-                  />
-                )}
-              </div>
-              <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Enterprise freight quotation</p>
-            </div>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Add routes and partner freight rates.
+            </p>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-md transition-colors cursor-pointer"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSave} className="flex-1 flex flex-col overflow-hidden bg-slate-50">
-          <fieldset disabled={isReadOnly} className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-5 space-y-6">
-            
-            {isOneTimeAllowed && (
-              <div className="flex items-center gap-2.5 p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-800 text-xs font-bold">
-                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>You have 1 correction remaining. Saving changes will permanently lock this direct freight quote.</span>
+        <form
+          onSubmit={handleSave}
+          className="flex-1 flex flex-col overflow-hidden bg-gray-50"
+        >
+          <fieldset
+            disabled={isReadOnly}
+            className="flex-1 flex flex-col overflow-hidden"
+          >
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {isOneTimeAllowed && (
+                <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-200 rounded-md text-amber-800 text-xs font-medium">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    You have 1 correction remaining. Saving changes will permanently lock
+                    this direct freight quote.
+                  </span>
+                </div>
+              )}
+
+              {error && (
+                <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-md text-red-700 text-xs font-medium">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {/* Product */}
+              <div className="bg-white p-4 rounded-lg border border-gray-200">
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                  Product
+                </label>
+                <select
+                  value={productId}
+                  onChange={(e) => setProductId(e.target.value)}
+                  className="w-full h-9 px-3 border border-gray-300 rounded-md text-xs text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50 cursor-pointer"
+                >
+                  <option value="">Select Product...</option>
+                  {productOptionsList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
 
-            {error && (
-              <div className="flex items-center gap-2.5 p-3 bg-rose-50 border border-rose-100 rounded-xl text-rose-800 text-xs font-bold">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-                <span>{error}</span>
-              </div>
-            )}
+              {/* Routes */}
+              <div className="space-y-4">
+                {routes.map((route, routeIdx) => (
+                  <div
+                    key={routeIdx}
+                    className="bg-white rounded-lg border border-gray-200 overflow-hidden"
+                  >
+                    <div className="bg-gray-50 px-4 py-2.5 border-b border-gray-200 flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-gray-800">
+                        Route {routeIdx + 1}
+                      </h4>
+                      {routes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRoute(routeIdx)}
+                          className="text-gray-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors cursor-pointer"
+                          title="Remove Route"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-              <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Product</label>
-              <select
-                value={productId}
-                onChange={(e) => setProductId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 bg-slate-50 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer transition-colors"
-              >
-                <option value="">Select Product...</option>
-                {productOptionsList.map(p => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-4">
-              {routes.map((route, routeIdx) => (
-                <div key={routeIdx} className="bg-white rounded-2xl border border-slate-200 shadow-sm">
-                  <div className="bg-slate-100/50 px-4 py-3 border-b border-slate-200 flex items-center justify-between rounded-t-2xl">
-                    <h4 className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                      <span className="flex items-center justify-center bg-indigo-100 text-indigo-700 h-5 w-5 rounded-md text-[10px]">{routeIdx + 1}</span>
-                      Route Details
-                    </h4>
-                    {routes.length > 1 && (
-                      <button type="button" onClick={() => handleRemoveRoute(routeIdx)} className="text-slate-400 hover:text-rose-500 transition-colors p-1 rounded-md hover:bg-rose-50">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="p-4 space-y-4">
-                    <div className="space-y-4">
-                      {/* ─── Origin Section: 3 Dependent Fields ────────────────────── */}
-                      <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-emerald-500"></span> Origin (Country → City → Place) *
-                          </label>
+                    <div className="p-4 space-y-4">
+                      {/* Origin */}
+                      <div className="p-3 rounded-md border border-gray-200 bg-gray-50/50 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-gray-800">
+                            Origin <span className="text-red-500">*</span>
+                          </span>
                           {route.origin && (
-                            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded uppercase tracking-tight truncate max-w-[320px]">
+                            <span className="text-[11px] font-medium text-gray-700 bg-white border border-gray-200 px-2 py-0.5 rounded uppercase truncate max-w-[340px]">
                               {route.origin}
                             </span>
                           )}
@@ -594,59 +671,122 @@ export default function DirectFreightQuoteDrawer({
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Country *</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              Country <span className="text-red-500">*</span>
+                            </label>
                             <CountrySelect
                               value={route.originCountry}
-                              onChange={(selected) => updateOriginField(routeIdx, "originCountry", selected?.name || "")}
+                              onChange={(selected) =>
+                                updateOriginField(
+                                  routeIdx,
+                                  "originCountry",
+                                  selected?.name || "",
+                                )
+                              }
                               isDisabled={isReadOnly}
                               placeholder="SELECT COUNTRY..."
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">City *</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              City <span className="text-red-500">*</span>
+                            </label>
                             <CreatableSelect
-                              isDisabled={isReadOnly || locationsLoading || !route.originCountry}
+                              isDisabled={
+                                isReadOnly || locationsLoading || !route.originCountry
+                              }
                               isClearable
                               isSearchable
-                              options={getPortCityOptions(originLocationRecords, route.originCountry)}
-                              value={route.originCity ? { value: route.originCity, label: route.originCity } : null}
-                              onChange={(sel) => updateOriginField(routeIdx, "originCity", sel ? sel.value : "")}
+                              options={getPortCityOptions(
+                                originLocationRecords,
+                                route.originCountry,
+                              )}
+                              value={
+                                route.originCity
+                                  ? { value: route.originCity, label: route.originCity }
+                                  : null
+                              }
+                              onChange={(sel) =>
+                                updateOriginField(
+                                  routeIdx,
+                                  "originCity",
+                                  sel ? sel.value : "",
+                                )
+                              }
                               formatCreateLabel={(input) => `+ Add "${input}"`}
-                              placeholder={route.originCountry ? "SELECT CITY..." : "SELECT COUNTRY FIRST"}
-                              noOptionsMessage={() => locationsLoading ? "Loading cities..." : "Type a city name to add it"}
+                              placeholder={
+                                route.originCountry
+                                  ? "SELECT CITY..."
+                                  : "SELECT COUNTRY FIRST"
+                              }
+                              noOptionsMessage={() =>
+                                locationsLoading
+                                  ? "Loading cities..."
+                                  : "Type a city name to add it"
+                              }
                               styles={locationSelectStyles}
-                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPortalTarget={
+                                typeof document !== "undefined" ? document.body : null
+                              }
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Place / Port *</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              Place / Port <span className="text-red-500">*</span>
+                            </label>
                             <CreatableSelect
-                              isDisabled={isReadOnly || locationsLoading || !route.originCity}
+                              isDisabled={
+                                isReadOnly || locationsLoading || !route.originCity
+                              }
                               isClearable
                               isSearchable
-                              options={getPortOptions(originLocationRecords, route.originCountry, route.originCity)}
-                              value={route.originPlace ? { value: route.originPlace, label: route.originPlace } : null}
-                              onChange={(sel) => updateOriginField(routeIdx, "originPlace", sel ? sel.value : "")}
+                              options={getPortOptions(
+                                originLocationRecords,
+                                route.originCountry,
+                                route.originCity,
+                              )}
+                              value={
+                                route.originPlace
+                                  ? { value: route.originPlace, label: route.originPlace }
+                                  : null
+                              }
+                              onChange={(sel) =>
+                                updateOriginField(
+                                  routeIdx,
+                                  "originPlace",
+                                  sel ? sel.value : "",
+                                )
+                              }
                               formatCreateLabel={(input) => `+ Add "${input}"`}
-                              placeholder={route.originCity ? "SELECT PLACE / PORT..." : "SELECT CITY FIRST"}
-                              noOptionsMessage={() => locationsLoading ? "Loading places..." : "Type a place / port name to add it"}
+                              placeholder={
+                                route.originCity
+                                  ? "SELECT PLACE / PORT..."
+                                  : "SELECT CITY FIRST"
+                              }
+                              noOptionsMessage={() =>
+                                locationsLoading
+                                  ? "Loading places..."
+                                  : "Type a place / port name to add it"
+                              }
                               styles={locationSelectStyles}
-                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPortalTarget={
+                                typeof document !== "undefined" ? document.body : null
+                              }
                             />
                           </div>
                         </div>
                       </div>
 
-                      {/* ─── Destination Section: 3 Location Fields + Independent ZIP ─ */}
-                      <div className="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/80 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full bg-indigo-500"></span> Destination (Country → City → Place / Port; ZIP independent)
-                          </label>
+                      {/* Destination */}
+                      <div className="p-3 rounded-md border border-gray-200 bg-gray-50/50 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-gray-800">
+                            Destination <span className="text-red-500">*</span>
+                          </span>
                           {route.destination && (
-                            <span className="text-[10px] font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded uppercase tracking-tight truncate max-w-[320px]">
+                            <span className="text-[11px] font-medium text-gray-700 bg-white border border-gray-200 px-2 py-0.5 rounded uppercase truncate max-w-[340px]">
                               {route.destination}
                             </span>
                           )}
@@ -654,159 +794,313 @@ export default function DirectFreightQuoteDrawer({
 
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Country <span className="text-red-500">*</span></label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              Country <span className="text-red-500">*</span>
+                            </label>
                             <CountrySelect
                               value={route.destCountry}
-                              onChange={(selected) => updateDestField(routeIdx, "destCountry", selected?.name || "")}
+                              onChange={(selected) =>
+                                updateDestField(
+                                  routeIdx,
+                                  "destCountry",
+                                  selected?.name || "",
+                                )
+                              }
                               isDisabled={isReadOnly}
                               placeholder="SELECT COUNTRY..."
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">City</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              City
+                            </label>
                             <CreatableSelect
-                              isDisabled={isReadOnly || locationsLoading || !route.destCountry}
+                              isDisabled={
+                                isReadOnly || locationsLoading || !route.destCountry
+                              }
                               isClearable
                               isSearchable
-                              options={getPortCityOptions(destinationLocationRecords, route.destCountry)}
-                              value={route.destCity ? { value: route.destCity, label: route.destCity } : null}
-                              onChange={(sel) => updateDestField(routeIdx, "destCity", sel ? sel.value : "")}
+                              options={getPortCityOptions(
+                                destinationLocationRecords,
+                                route.destCountry,
+                              )}
+                              value={
+                                route.destCity
+                                  ? { value: route.destCity, label: route.destCity }
+                                  : null
+                              }
+                              onChange={(sel) =>
+                                updateDestField(
+                                  routeIdx,
+                                  "destCity",
+                                  sel ? sel.value : "",
+                                )
+                              }
                               formatCreateLabel={(input) => `+ Add "${input}"`}
-                              placeholder={route.destCountry ? "SELECT CITY..." : "SELECT COUNTRY FIRST"}
-                              noOptionsMessage={() => locationsLoading ? "Loading cities..." : "Type a city name to add it"}
+                              placeholder={
+                                route.destCountry
+                                  ? "SELECT CITY..."
+                                  : "SELECT COUNTRY FIRST"
+                              }
+                              noOptionsMessage={() =>
+                                locationsLoading
+                                  ? "Loading cities..."
+                                  : "Type a city name to add it"
+                              }
                               styles={locationSelectStyles}
-                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPortalTarget={
+                                typeof document !== "undefined" ? document.body : null
+                              }
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Place / Port</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              Place / Port
+                            </label>
                             <CreatableSelect
-                              isDisabled={isReadOnly || locationsLoading || !route.destCity}
+                              isDisabled={
+                                isReadOnly || locationsLoading || !route.destCity
+                              }
                               isClearable
                               isSearchable
-                              options={getPortOptions(destinationLocationRecords, route.destCountry, route.destCity)}
-                              value={route.destPlace ? { value: route.destPlace, label: route.destPlace } : null}
-                              onChange={(sel) => updateDestField(routeIdx, "destPlace", sel ? sel.value : "")}
+                              options={getPortOptions(
+                                destinationLocationRecords,
+                                route.destCountry,
+                                route.destCity,
+                              )}
+                              value={
+                                route.destPlace
+                                  ? { value: route.destPlace, label: route.destPlace }
+                                  : null
+                              }
+                              onChange={(sel) =>
+                                updateDestField(
+                                  routeIdx,
+                                  "destPlace",
+                                  sel ? sel.value : "",
+                                )
+                              }
                               formatCreateLabel={(input) => `+ Add "${input}"`}
-                              placeholder={route.destCity ? "SELECT PLACE / PORT..." : "SELECT CITY FIRST"}
-                              noOptionsMessage={() => locationsLoading ? "Loading places..." : "Type a place / port name to add it"}
+                              placeholder={
+                                route.destCity
+                                  ? "SELECT PLACE / PORT..."
+                                  : "SELECT CITY FIRST"
+                              }
+                              noOptionsMessage={() =>
+                                locationsLoading
+                                  ? "Loading places..."
+                                  : "Type a place / port name to add it"
+                              }
                               styles={locationSelectStyles}
-                              menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                              menuPortalTarget={
+                                typeof document !== "undefined" ? document.body : null
+                              }
                             />
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">ZIP Code</label>
+                            <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                              ZIP Code
+                            </label>
                             <input
                               type="text"
                               disabled={isReadOnly}
                               value={route.destZip || ""}
-                              onChange={(e) => updateDestField(routeIdx, "destZip", e.target.value.toUpperCase())}
-                              placeholder="ZIP CODE (E.G. 1234)..."
-                              className="w-full h-[34px] px-2.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 bg-white placeholder:text-slate-400 placeholder:font-normal uppercase focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:cursor-not-allowed transition-colors"
+                              onChange={(e) =>
+                                updateDestField(
+                                  routeIdx,
+                                  "destZip",
+                                  e.target.value.toUpperCase(),
+                                )
+                              }
+                              placeholder="E.G. 1234"
+                              className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs text-gray-900 bg-white placeholder:text-gray-400 uppercase focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50 disabled:cursor-not-allowed"
                             />
                           </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="pt-2">
-                      <h5 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-3">Quotes for this route</h5>
-                      <div className="space-y-3">
-                        {route.rates.map((rate, rateIdx) => (
-                          <div key={rateIdx} className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 relative group">
-                            {/* Quote Header */}
-                            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-                              <h6 className="text-[11px] font-bold text-slate-800 tracking-wide uppercase">Quote #{rateIdx + 1}</h6>
-                              {route.rates.length > 1 && (
-                                <button type="button" onClick={() => handleRemoveRate(routeIdx, rateIdx)} className="text-slate-400 hover:text-rose-500 transition-colors bg-white hover:bg-rose-50 p-1.5 rounded-lg border border-transparent hover:border-rose-100" title="Delete Quote">
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
+                      {/* Rates / Quotes */}
+                      <div className="pt-1 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h5 className="text-xs font-semibold text-gray-700">
+                            Quotes for Route {routeIdx + 1}
+                          </h5>
+                        </div>
 
-                            <div className="space-y-4">
-                              {/* Transport Partner - Full width */}
+                        <div className="space-y-3">
+                          {route.rates.map((rate, rateIdx) => (
+                            <div
+                              key={rateIdx}
+                              className="border border-gray-200 rounded-md p-3.5 bg-white space-y-3"
+                            >
+                              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
+                                <span className="text-xs font-semibold text-gray-800">
+                                  Quote #{rateIdx + 1}
+                                </span>
+                                {route.rates.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveRate(routeIdx, rateIdx)}
+                                    className="text-gray-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition-colors cursor-pointer"
+                                    title="Delete Quote"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+
                               <div>
                                 <SearchablePartnerSelect
                                   label="Transport Partner *"
                                   value={rate.partnerId}
-                                  onChange={(v) => updateRate(routeIdx, rateIdx, "partnerId", v)}
-                                  roleNames={["Transport", "TRANSPORT-DOMESTIC", "TRANSPORT-INTERNATIONAL", "Freight Forwarder", "Shipping Line"]}
+                                  onChange={(v) =>
+                                    updateRate(routeIdx, rateIdx, "partnerId", v)
+                                  }
+                                  roleNames={[
+                                    "Transport",
+                                    "TRANSPORT-DOMESTIC",
+                                    "TRANSPORT-INTERNATIONAL",
+                                    "Freight Forwarder",
+                                    "Shipping Line",
+                                  ]}
                                   mode="entity"
                                   placeholder="Search Partner..."
                                 />
                               </div>
 
-                              {/* Equipment - Full width */}
                               <div>
-                                <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Equipment</label>
+                                <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                  Equipment
+                                </label>
                                 <input
                                   type="text"
                                   value={rate.equipment}
-                                  onChange={(e) => updateRate(routeIdx, rateIdx, "equipment", e.target.value)}
+                                  onChange={(e) =>
+                                    updateRate(
+                                      routeIdx,
+                                      rateIdx,
+                                      "equipment",
+                                      e.target.value,
+                                    )
+                                  }
                                   placeholder="e.g. 20 FT Container"
-                                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-slate-50/50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-colors"
+                                  className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50"
                                 />
                               </div>
 
-                              {/* Row 1: Transit Days | Currency | Amount */}
-                              <div className="grid grid-cols-3 gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
-                                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Transit Days</label>
+                                  <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                    Transit Days
+                                  </label>
                                   <input
                                     type="number"
                                     value={rate.transitDays}
-                                    onChange={(e) => updateRate(routeIdx, rateIdx, "transitDays", e.target.value)}
+                                    onChange={(e) =>
+                                      updateRate(
+                                        routeIdx,
+                                        rateIdx,
+                                        "transitDays",
+                                        e.target.value,
+                                      )
+                                    }
                                     placeholder="15"
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-slate-50/50 focus:bg-white focus:border-indigo-500 outline-none tabular-nums transition-colors"
+                                    className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50 tabular-nums"
                                   />
                                 </div>
+
                                 <div>
-                                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Currency *</label>
+                                  <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                    Currency <span className="text-red-500">*</span>
+                                  </label>
                                   <Select
+                                    isDisabled={isReadOnly}
                                     isClearable={false}
                                     options={currencyOptions}
-                                    value={currencyOptions.find(c => c.value === rate.currency) || null}
-                                    onChange={(opt) => updateRate(routeIdx, rateIdx, "currency", opt ? opt.value : "INR")}
-                                    styles={{...reactSelectStyles, control: (base, state) => ({...reactSelectStyles.control(base, state), minHeight: "36px", height: "36px", borderRadius: "0.75rem", backgroundColor: "#f8fafc"})}}
-                                    menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                                    value={
+                                      currencyOptions.find(
+                                        (c) => c.value === rate.currency,
+                                      ) || null
+                                    }
+                                    onChange={(opt) =>
+                                      updateRate(
+                                        routeIdx,
+                                        rateIdx,
+                                        "currency",
+                                        opt ? opt.value : "INR",
+                                      )
+                                    }
+                                    styles={reactSelectStyles}
+                                    menuPortalTarget={
+                                      typeof document !== "undefined"
+                                        ? document.body
+                                        : null
+                                    }
                                     menuPosition="fixed"
                                   />
                                 </div>
+
                                 <div>
-                                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Amount *</label>
+                                  <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                    Amount <span className="text-red-500">*</span>
+                                  </label>
                                   <input
                                     type="number"
                                     step="0.01"
                                     value={rate.amount}
-                                    onChange={(e) => updateRate(routeIdx, rateIdx, "amount", e.target.value)}
+                                    onChange={(e) =>
+                                      updateRate(
+                                        routeIdx,
+                                        rateIdx,
+                                        "amount",
+                                        e.target.value,
+                                      )
+                                    }
                                     placeholder="Total Amount"
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 bg-slate-50/50 focus:bg-white focus:border-indigo-500 outline-none tabular-nums transition-colors"
+                                    className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs font-medium text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50 tabular-nums"
                                     required
                                   />
                                 </div>
                               </div>
 
-                              {/* Row 2: Valid Till | Status */}
-                              <div className="grid grid-cols-2 gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
-                                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Valid Till</label>
+                                  <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                    Valid Till
+                                  </label>
                                   <input
                                     type="date"
                                     value={rate.validTill}
-                                    onChange={(e) => updateRate(routeIdx, rateIdx, "validTill", e.target.value)}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-slate-50/50 focus:bg-white focus:border-indigo-500 outline-none transition-colors"
+                                    onChange={(e) =>
+                                      updateRate(
+                                        routeIdx,
+                                        rateIdx,
+                                        "validTill",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50 tabular-nums"
                                   />
                                 </div>
+
                                 <div>
-                                  <label className="block text-[11px] font-bold text-slate-700 mb-1.5">Status</label>
+                                  <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                    Status
+                                  </label>
                                   <select
                                     value={rate.status}
-                                    onChange={(e) => updateRate(routeIdx, rateIdx, "status", e.target.value)}
-                                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-[11px] font-semibold bg-slate-50/50 focus:bg-white focus:border-indigo-500 outline-none transition-colors"
+                                    onChange={(e) =>
+                                      updateRate(
+                                        routeIdx,
+                                        rateIdx,
+                                        "status",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="w-full h-[34px] px-2.5 border border-gray-300 rounded-md text-xs text-gray-900 bg-white focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-gray-50"
                                   >
                                     <option value="Active">Active</option>
                                     <option value="Draft">Draft</option>
@@ -814,35 +1108,42 @@ export default function DirectFreightQuoteDrawer({
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                      
-                      <div className="mt-3">
-                        <button type="button" onClick={() => handleAddRate(routeIdx)} className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 px-2 py-1.5 rounded-md hover:bg-indigo-50 transition-colors">
-                          <Plus className="h-3 w-3" /> Add Quote to Route
-                        </button>
+                          ))}
+                        </div>
+
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => handleAddRate(routeIdx)}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Add Quote to Route
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
 
-            {!isReadOnly && (
-              <button type="button" onClick={handleAddRoute} className="w-full py-3 border-2 border-dashed border-slate-300 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-500 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 transition-all cursor-pointer">
-                <Plus className="h-4 w-4" /> Add New Route
-              </button>
-            )}
-            
-          </div>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={handleAddRoute}
+                  className="w-full py-2.5 border border-dashed border-gray-300 rounded-lg flex items-center justify-center gap-1.5 text-xs font-medium text-gray-600 hover:text-blue-600 hover:border-blue-400 hover:bg-blue-50/40 transition-colors cursor-pointer bg-white"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add New Route
+                </button>
+              )}
+            </div>
           </fieldset>
 
-          <div className="p-4 border-t border-slate-200 bg-white flex items-center justify-end gap-3 shrink-0">
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-gray-200 bg-white flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors cursor-pointer"
             >
               {isReadOnly ? "Close" : "Cancel"}
             </button>
@@ -850,14 +1151,20 @@ export default function DirectFreightQuoteDrawer({
               <button
                 type="submit"
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-sm shadow-indigo-500/30 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
                   <div className="h-3.5 w-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
                 ) : (
                   <Save className="h-3.5 w-3.5" />
                 )}
-                {loading ? "Saving..." : isOneTimeAllowed ? "Save Final Correction" : isEditing ? "Update Quotes" : "Save Quotes"}
+                {loading
+                  ? "Saving..."
+                  : isOneTimeAllowed
+                    ? "Save Final Correction"
+                    : isEditing
+                      ? "Update Quotes"
+                      : "Save Quotes"}
               </button>
             )}
           </div>

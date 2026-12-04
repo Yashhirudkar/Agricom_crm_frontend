@@ -78,8 +78,11 @@ export default function AddFreightQuoteModal({
 
   const { canEditCompleted } = usePermissions();
   const canOverrideFreight = canEditCompleted("freight_allocation");
+  const isAutoPreferredEditable =
+    Boolean(quote?.isAutoPreferred) && targetShipment?.status !== "Executed";
   const isQuoteFinalized =
     Boolean(quote?.id) &&
+    !isAutoPreferredEditable &&
     (quote.isPreferred ||
       quote.status === "Finalized" ||
       quote.status === "Selected" ||

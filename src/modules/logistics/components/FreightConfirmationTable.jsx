@@ -89,12 +89,6 @@ export default function FreightConfirmationTable({
     return destinations.length ? destinations : ["—"];
   };
 
-  const formatShortCreatorName = (fullName) => {
-    if (!fullName) return "";
-    const parts = String(fullName).trim().split(/\s+/);
-    return parts[0].length > 10 ? parts[0].slice(0, 10) : parts[0];
-  };
-
   return (
     <div className="w-full overflow-hidden">
       <table
@@ -104,34 +98,34 @@ export default function FreightConfirmationTable({
         <colgroup>
           <col style={{ width: "12%" }} />
           <col style={{ width: "8%" }} />
-          <col style={{ width: "13%" }} />
+          <col style={{ width: "12%" }} />
           <col style={{ width: "7%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "12%" }} />
-          <col style={{ width: "12%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "10%" }} />
+          <col style={{ width: "10%" }} />
           <col style={{ width: "11%" }} />
-          <col style={{ width: "13%" }} />
         </colgroup>
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
             {[
-              "ENQUIRY / PC NO.",
+              "REF NO.",
               "DATE",
               "PRODUCT",
               "QTY (MT)",
               "FROM",
               "TO",
-              "SHIPMENT TYPE",
-              "FREIGHT",
+              "Transport TYPE",
+              "Targeted Freight",
+              "Confirmed Freight",
               "SHIPMENT UNITS",
             ].map((h) => (
               <th
                 key={h}
-                className={`h-11 ${
-                  h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"
-                } py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${
-                  h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"
-                }`}
+                className={`h-11 ${h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"
+                  } py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"
+                  }`}
               >
                 {h}
               </th>
@@ -141,28 +135,21 @@ export default function FreightConfirmationTable({
         <tbody className="divide-y divide-gray-50">
           {data.map((e, idx) => {
             const isHighlighted = highlightedRowId === e.id;
-            const contractNumber = toAllCaps(e.purchaseContract?.contractNumber);
             const businessReference = toAllCaps(
               e.purchaseContract?.businessReference ||
-                e.businessReference ||
-                e.businessTransaction?.businessReference ||
-                ""
+              e.businessReference ||
+              e.businessTransaction?.businessReference ||
+              ""
             );
-            const enquiryNoText = toAllCaps(e.enquiryNo);
-            const fullCreatorName = toAllCaps(
-              e.createdByName || e.creator?.name || ""
-            );
-            const shortCreatorName = toAllCaps(
-              formatShortCreatorName(e.createdByName || e.creator?.name || "")
-            );
+            const referenceNumber = businessReference || toAllCaps(e.enquiryNo);
             const dateDisplay = e.enquiryDate
               ? toAllCaps(
-                  new Date(e.enquiryDate).toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })
-                )
+                new Date(e.enquiryDate).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })
+              )
               : "—";
             const productName = toAllCaps(e.product?.name);
             const origins = getOrigins(e);
@@ -182,58 +169,28 @@ export default function FreightConfirmationTable({
                 e.bidCurrency || "USD"
               )
             );
+            const confirmedFreightDisplay = toAllCaps(
+              formatEnquiryFreight(
+                e.confirmedFreight,
+                e.confirmedFreightCurrency,
+                e.bidCurrency || "USD"
+              )
+            );
             const unitsDisplay = toAllCaps(formatShipmentUnits(e));
 
             return (
               <tr
                 key={e.queueRowId || `fc_${e.id}_${idx}`}
-                className={`transition-all duration-500 group hover:bg-gray-50/70 ${
-                  isHighlighted ? "bg-blue-50/50 shadow-inner" : ""
-                }`}
+                className={`transition-all duration-500 group hover:bg-gray-50/70 ${isHighlighted ? "bg-blue-50/50 shadow-inner" : ""
+                  }`}
               >
                 <td className="h-[44px] px-3 py-1 font-mono font-bold text-[#007aff]">
-                  <div className="flex min-w-0 flex-col items-start leading-tight">
-                    {contractNumber ? (
-                      <>
-                        <span
-                          className="max-w-full truncate text-gray-900 font-bold"
-                          title={contractNumber}
-                        >
-                          {contractNumber}
-                        </span>
-                        {businessReference ? (
-                          <span
-                            className="truncate text-[10px] text-indigo-600 font-normal"
-                            title={businessReference}
-                          >
-                            {businessReference}
-                          </span>
-                        ) : enquiryNoText ? (
-                          <span
-                            className="truncate text-[10px] text-gray-400 font-normal"
-                            title={`ENQ: ${enquiryNoText}`}
-                          >
-                            ENQ: {enquiryNoText}
-                          </span>
-                        ) : null}
-                      </>
-                    ) : (
-                      <span
-                        className="max-w-full truncate"
-                        title={enquiryNoText}
-                      >
-                        {enquiryNoText || "—"}
-                      </span>
-                    )}
-                    {shortCreatorName && (
-                      <span
-                        className="max-w-full truncate font-sans text-[10px] font-medium text-gray-500"
-                        title={`CREATED BY: ${fullCreatorName}`}
-                      >
-                        BY: {shortCreatorName}
-                      </span>
-                    )}
-                  </div>
+                  <span
+                    className="block max-w-full truncate"
+                    title={referenceNumber}
+                  >
+                    {referenceNumber || "—"}
+                  </span>
                 </td>
                 <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
                   {dateDisplay}
@@ -300,6 +257,22 @@ export default function FreightConfirmationTable({
                   {freightDisplay !== "—" ? (
                     <span className="font-bold text-gray-800">
                       {freightDisplay}
+                    </span>
+                  ) : (
+                    <span className="text-gray-400">—</span>
+                  )}
+                </td>
+                <td
+                  className="h-[44px] px-2 py-2 whitespace-nowrap tabular-nums"
+                  title={
+                    confirmedFreightDisplay !== "—"
+                      ? confirmedFreightDisplay
+                      : ""
+                  }
+                >
+                  {confirmedFreightDisplay !== "—" ? (
+                    <span className="font-bold text-gray-800">
+                      {confirmedFreightDisplay}
                     </span>
                   ) : (
                     <span className="text-gray-400">—</span>

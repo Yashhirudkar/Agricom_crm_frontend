@@ -99,12 +99,6 @@ export default function LogisticsQueueTable({
     return destinations.length ? destinations : ["—"];
   };
 
-  const formatShortCreatorName = (fullName) => {
-    if (!fullName) return "";
-    const parts = String(fullName).trim().split(/\s+/);
-    return parts[0].length > 10 ? parts[0].slice(0, 10) : parts[0];
-  };
-
   return (
     <div className="w-full overflow-hidden">
       <table className="w-full table-fixed text-xs uppercase" style={{ tableLayout: "fixed", width: "100%" }}>
@@ -121,7 +115,7 @@ export default function LogisticsQueueTable({
         </colgroup>
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
-            {["ENQUIRY / PC NO.", "DATE", "PRODUCT", "QTY (MT)", "FROM", "TO", "SHIPMENT TYPE", "LOGISTICS STATUS", "ACTION"].map((h) => (
+            {["REF NO.", "DATE", "PRODUCT", "QTY (MT)", "FROM", "TO", "SHIPMENT TYPE", "LOGISTICS STATUS", "ACTION"].map((h) => (
               <th key={h} className={`h-11 ${h === "QTY (MT)" ? "pl-2 pr-4" : "px-2"} py-2 font-semibold text-gray-500 tracking-wide whitespace-nowrap ${h === "DATE" || h === "QTY (MT)" ? "text-center" : "text-left"}`}>
                 {h}
               </th>
@@ -134,21 +128,13 @@ export default function LogisticsQueueTable({
             const badgeClass = LOGISTICS_STATUS_CLASSES[logisticsStatus] || "bg-gray-50 text-gray-600 border-gray-100";
             const isHighlighted = highlightedRowId === e.id;
             const isFreightPendingEnquiry = !e.purchaseContract && logisticsStatus === "Pending";
-            const showNewBadge =
-              !isFreightPendingEnquiry &&
-              (!e.logistics || e.logistics.isViewed === false);
-            const contractNumber = toAllCaps(e.purchaseContract?.contractNumber);
             const businessReference = toAllCaps(
               e.purchaseContract?.businessReference ||
               e.businessReference ||
               e.businessTransaction?.businessReference ||
               ""
             );
-            const enquiryNoText = toAllCaps(e.enquiryNo);
-            const fullCreatorName = toAllCaps(e.createdByName || e.creator?.name || "");
-            const shortCreatorName = toAllCaps(
-              formatShortCreatorName(e.createdByName || e.creator?.name || "")
-            );
+            const referenceNumber = businessReference || toAllCaps(e.enquiryNo);
             const dateDisplay = e.enquiryDate
               ? toAllCaps(new Date(e.enquiryDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }))
               : "—";
@@ -184,46 +170,9 @@ export default function LogisticsQueueTable({
                       />
                     </svg>
                   )}
-                  <div className="flex min-w-0 flex-col items-start leading-tight">
-                    {contractNumber ? (
-                      <>
-                        <span className="max-w-full truncate text-gray-900 font-bold" title={contractNumber}>
-                          {contractNumber}
-                        </span>
-                        <div className="flex min-w-0 max-w-full items-center gap-1">
-                          {businessReference ? (
-                            <span className="truncate text-[10px] text-indigo-600 font-normal" title={businessReference}>{businessReference}</span>
-                          ) : enquiryNoText ? (
-                            <span className="truncate text-[10px] text-gray-400 font-normal" title={`ENQ: ${enquiryNoText}`}>ENQ: {enquiryNoText}</span>
-                          ) : null}
-                          {showNewBadge && (
-                            <span className="shrink-0 rounded border border-red-200 bg-red-100 px-1 py-0.5 text-[8px] font-extrabold uppercase leading-none text-red-600">
-                              NEW
-                            </span>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex min-w-0 max-w-full items-center gap-1">
-                        <span className="max-w-full truncate" title={enquiryNoText}>
-                          {enquiryNoText}
-                        </span>
-                        {showNewBadge && (
-                          <span className="shrink-0 rounded border border-red-200 bg-red-100 px-1 py-0.5 text-[8px] font-extrabold uppercase leading-none text-red-600">
-                            NEW
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {shortCreatorName && (
-                      <span
-                        className="max-w-full truncate font-sans text-[10px] font-medium text-gray-500"
-                        title={`CREATED BY: ${fullCreatorName}`}
-                      >
-                        BY: {shortCreatorName}
-                      </span>
-                    )}
-                  </div>
+                  <span className="block max-w-full truncate" title={referenceNumber}>
+                    {referenceNumber || "—"}
+                  </span>
                 </td>
                 <td className="h-[44px] px-3 py-2 text-center text-gray-600 whitespace-nowrap">
                   {dateDisplay}

@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Truck, Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { logisticsApi } from "../services/logisticsApi";
 import LogisticsQueueTable from "../components/LogisticsQueueTable";
@@ -100,7 +100,7 @@ export default function LogisticsQueuePage() {
   const [search, setSearch] = useState(initialSearch);
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const mode = "All";
-  const [statusFilter, setStatusFilter] = useState(initialStatusFilter); // Active, Closed, Hidden, Purchase Contracts
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [page, setPage] = useState(1);
   const [data, setData] = useState([]);
   const [total, setTotal] = useState(0);
@@ -162,7 +162,9 @@ export default function LogisticsQueuePage() {
     let cancelled = false;
     const initializeDirectWorkspace = async () => {
       try {
-        const res = await logisticsApi.getShipmentWorkspace(urlShipmentId);
+        const res = await logisticsApi.getShipmentWorkspace(urlShipmentId, {
+          from: "shipments",
+        });
         if (cancelled) return;
         const data = res?.data;
         if (!data) return;
@@ -246,7 +248,7 @@ export default function LogisticsQueuePage() {
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(search);
-      setPage(1); // reset to page 1 on new search
+      setPage(1);
     }, 400);
     return () => clearTimeout(timer);
   }, [search]);
@@ -276,7 +278,6 @@ export default function LogisticsQueuePage() {
           }
           return false;
         });
-        // When targeted for a specific shipment, never fall back to an arbitrary queue row
         return match || null;
       }
       if (!list || list.length === 0) return null;
@@ -316,7 +317,6 @@ export default function LogisticsQueuePage() {
         });
         if (match) return match;
       }
-      // If only 1 result returned or user specifically searched for this record, pick it (only when not targeting a specific shipment)
       if (!urlShipmentId) {
         if (list.length === 1) return list[0];
         if ((urlBusinessRef || urlSearch) && list.length > 0) return list[0];
@@ -351,9 +351,7 @@ export default function LogisticsQueuePage() {
       .then((res) => {
         setHasNewFreightConfirmation(Boolean(res?.data?.hasNew));
       })
-      .catch(() => {
-        // Keep existing badge state on transient network failure
-      });
+      .catch(() => { });
   }, [
     isAuthenticated,
     authInitialized,
@@ -362,7 +360,7 @@ export default function LogisticsQueuePage() {
     isDirectShipmentWorkspace,
   ]);
 
-  // Main data fetch - runs whenever any filter, page, or refreshKey changes
+  // Main data fetch
   useEffect(() => {
     let cancelled = false;
 
@@ -438,7 +436,6 @@ export default function LogisticsQueuePage() {
 
           // Deep-link auto-open handling
           if ((urlOpenDrawer || urlShipmentId) && !autoOpenHandled.current) {
-            // If targeting a shipment, ensure freight requirement is verified and allowed
             if (urlShipmentId && isFreightAllowedForUrlShipment !== true) {
               return;
             }
@@ -450,7 +447,6 @@ export default function LogisticsQueuePage() {
               setDrawerOpen(true);
               setHighlightedRowId(matched.id);
 
-              // Clear openDrawer parameter from URL silently without reloading
               try {
                 const url = new URL(window.location.href);
                 url.searchParams.delete("openDrawer");
@@ -469,7 +465,6 @@ export default function LogisticsQueuePage() {
               !urlShipmentId &&
               (urlEnquiryId || urlPurchaseContractId)
             ) {
-              // Direct fallback if not on current page or filtered (only when not targeting a specific shipment)
               const targetLookupId =
                 urlEnquiryId ||
                 (urlPurchaseContractId ? `pc_${urlPurchaseContractId}` : "");
@@ -516,7 +511,6 @@ export default function LogisticsQueuePage() {
 
     fetchQueue();
 
-    // Cleanup: if filters change before fetch completes, ignore stale response
     return () => {
       cancelled = true;
     };
@@ -555,7 +549,6 @@ export default function LogisticsQueuePage() {
       if (target) {
         setSelectedEnquiry(target);
         setDrawerOpen(true);
-        // Clear it so it doesn't reopen unexpectedly
         dispatch(setPendingTransportEnquiryId(null));
       }
     }
@@ -622,12 +615,11 @@ export default function LogisticsQueuePage() {
         }, 5000);
       }
 
-      // Clear the update so it doesn't re-trigger continuously
       dispatch(setLatestTransportUpdate(null));
     }
   }, [latestTransportUpdate, dispatch]);
 
-  // Sync Freight Confirmation unread indicator on load, tab switch, window focus, and real-time socket events
+  // Sync Freight Confirmation unread indicator
   useEffect(() => {
     if (statusFilter !== "Freight Confirmation") {
       refreshFreightUnreadStatus();
@@ -705,7 +697,7 @@ export default function LogisticsQueuePage() {
         );
       }
     } catch (e) { }
-    setRefreshKey((k) => k + 1); // Trigger refetch on current page
+    setRefreshKey((k) => k + 1);
   };
 
   const handleToggleHidden = async (enquiry) => {
@@ -768,111 +760,90 @@ export default function LogisticsQueuePage() {
   }
 
   return (
-    <div className="px-4 sm:px-6 md:px-6 py-3 max-w-[1600px] mx-auto space-y-3">
+    <div className="p-4 md:p-6 max-w-[1700px] mx-auto space-y-4">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2.5">
-            <Truck className="h-6 w-6 text-[#007aff] shrink-0" />
-            Transport Management
-          </h1>
-          <p className="text-xs text-gray-500 font-medium mt-0.5">
-            Evaluate freight quotes, assign logistics, and generate execution
-            shipments.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-lg font-semibold text-gray-900">
+          Transport Management
+        </h1>
+        <p className="text-xs text-gray-500 mt-0.5">
+          Evaluate freight quotes, assign logistics, and generate execution
+          shipments.
+        </p>
       </div>
 
-      {/* Unified Traditional Table Card (Header Bar + Table + Pagination) */}
-      <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
-        {/* Top Filter & Search Toolbar */}
-        <div className="px-4 sm:px-4 py-2.5 bg-gray-50/60 border-b border-gray-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2">
-          {/* Left Side: Mode + Status Tabs */}
-          <div className="order-2 flex items-center gap-2.5 overflow-x-auto py-1.5 -my-1.5">
-            {/* Mode Badge */}
-            <div className="flex items-center bg-gray-100/90 p-1 rounded-xl border border-gray-200/60 shrink-0">
-              <span className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-gray-900 shadow-2xs">
-                All
-              </span>
-            </div>
+      {/* Unified Traditional Container (Tabs + Search + Table + Pagination) */}
+      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+        {/* Toolbar */}
+        <div className="bg-gray-50/80 border-b border-gray-200 px-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Status Tabs */}
+          <div className="flex items-center gap-1 overflow-x-auto -mb-px">
+            {[
+              { id: "Active", label: "Enquiry Freight" },
+              { id: "Freight Confirmation", label: "Freight Confirmation" },
+              { id: "Closed", label: "Closed" },
+              { id: "Hidden", label: "Hidden" },
+              { id: "Purchase Contracts", label: "Purchase Contracts" },
+            ].map((st) => {
+              const isSelected = statusFilter === st.id;
+              const showFreightBadgeDot =
+                st.id === "Freight Confirmation" && hasNewFreightConfirmation;
 
-            {/* Status Filter Tabs */}
-            <div className="flex items-center bg-gray-100/90 p-1 rounded-xl border border-gray-200/60 shrink-0 gap-1">
-              {[
-                { id: "Freight Confirmation", label: "Freight Confirmation" },
-                { id: "Active", label: "Enquiry Freight" },
-                { id: "Closed", label: "Closed" },
-                { id: "Hidden", label: "Hidden" },
-                { id: "Purchase Contracts", label: "Purchase Contracts" },
-              ].map((st) => {
-                const isSelected = statusFilter === st.id;
-                let activeClass = "bg-slate-800 text-white shadow-xs";
-                if (st.id === "Freight Confirmation") {
-                  activeClass = "bg-emerald-600 text-white shadow-xs";
-                } else if (st.id === "Purchase Contracts") {
-                  activeClass = "bg-blue-600 text-white shadow-xs";
-                } else if (st.id === "Hidden") {
-                  activeClass = "bg-amber-600 text-white shadow-xs";
-                }
-
-                const showFreightBadgeDot =
-                  st.id === "Freight Confirmation" && hasNewFreightConfirmation;
-
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      if (st.id === "Freight Confirmation") {
-                        setHasNewFreightConfirmation(false);
-                      }
-                      setStatusFilter(st.id);
-                    }}
-                    className={`relative px-3.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-all cursor-pointer ${isSelected
-                      ? activeClass
-                      : "text-gray-600 hover:text-gray-900 hover:bg-white/70"
-                      }`}
-                  >
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    if (st.id === "Freight Confirmation") {
+                      setHasNewFreightConfirmation(false);
+                    }
+                    setStatusFilter(st.id);
+                  }}
+                  className={`relative px-3 py-3 text-xs font-medium whitespace-nowrap border-b-2 transition-colors cursor-pointer ${isSelected
+                      ? "border-blue-600 text-blue-600 font-semibold"
+                      : "border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
+                    }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
                     {st.label}
                     {showFreightBadgeDot && (
                       <span
                         aria-label="New freight confirmations available"
-                        className="pointer-events-none absolute -top-1 -right-1 z-10 h-[9px] w-[9px] rounded-full bg-green-500 ring-[1.5px] ring-white animate-freight-dot-glow"
+                        className="h-2 w-2 rounded-full bg-emerald-500"
                       />
                     )}
-                  </button>
-                );
-              })}
-            </div>
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Right Side: Combined Search Inputs grouped together */}
-          <div className="order-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto shrink-0">
-            {/* Main Search Input */}
-            <div className="relative flex-1 sm:w-[360px] lg:w-[400px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
+          {/* Search Input */}
+          <div className="py-2 lg:py-0 w-full lg:w-[340px] shrink-0">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search Enquiry, PC, Business Ref, Product, Buyer..."
-                className="w-full h-9 pl-8.5 pr-7 bg-white border border-gray-200 rounded-lg text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#007aff] focus:ring-2 focus:ring-[#007aff]/15 transition-all"
+                className="w-full h-8 pl-8 pr-7 bg-white border border-gray-300 rounded-md text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-colors"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch("")}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
                 >
-                  ✕
+                  <X className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
           </div>
         </div>
 
-        {/* Responsive Table Wrapper */}
+        {/* Table */}
         <div className="w-full overflow-x-auto">
           {statusFilter === "Freight Confirmation" ? (
             <FreightConfirmationTable
@@ -895,7 +866,7 @@ export default function LogisticsQueuePage() {
         </div>
 
         {/* Footer Pagination */}
-        <div className="border-t border-gray-100 bg-gray-50/40 px-4 py-2.5">
+        <div className="border-t border-gray-200 bg-gray-50/50 px-4 py-2.5">
           <Pagination
             currentPage={page}
             totalPages={totalPages}
@@ -926,8 +897,8 @@ export default function LogisticsQueuePage() {
         isLoading={hideLoading}
         title="Hide from Transport?"
         message={`Hide ${hideTargetEnquiry?.purchaseContract?.contractNumber
-          ? `contract "${hideTargetEnquiry.purchaseContract.contractNumber}"`
-          : `enquiry "${hideTargetEnquiry?.enquiryNo}"`
+            ? `contract "${hideTargetEnquiry.purchaseContract.contractNumber}"`
+            : `enquiry "${hideTargetEnquiry?.enquiryNo}"`
           } from your Transport queue? It will remain available and can be restored from the Hidden tab.`}
         confirmLabel="Hide from Transport"
         confirmVariant="primary"

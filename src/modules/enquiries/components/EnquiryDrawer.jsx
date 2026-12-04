@@ -124,6 +124,47 @@ function createDefaultTransportDetails(shipmentTypes = []) {
   }];
 }
 
+function buildTransportDetailsFromEnquiry(enquiry, existingDest, existingIncoterm) {
+  let details = (enquiry.transportDetails && enquiry.transportDetails.length > 0)
+    ? enquiry.transportDetails.map((r, i) => {
+      const hasStructuredDest = Boolean(
+        r.destinationCountry ||
+          r.destinationCity ||
+          r.destinationPlace ||
+          r.destinationZipCode,
+      );
+      return {
+        sequence: r.sequence || i + 1,
+        origin: r.origin || enquiry.originPort || enquiry.originCity || enquiry.originCountryId || "",
+        incoterm: r.incoterm || existingIncoterm || "",
+        destination: r.destination || existingDest,
+        destinationCountry: hasStructuredDest ? (r.destinationCountry || "") : "",
+        destinationCity: hasStructuredDest ? (r.destinationCity || "") : "",
+        destinationPlace: hasStructuredDest ? (r.destinationPlace || "") : "",
+        destinationZipCode: hasStructuredDest ? (r.destinationZipCode || "") : "",
+      };
+    })
+    : [];
+
+  if (details.length === 0 && (existingDest || existingIncoterm)) {
+    details = [{
+      sequence: 1,
+      origin: enquiry.originPort || enquiry.originCity || enquiry.originCountryId || "",
+      incoterm: existingIncoterm || "",
+      destination: existingDest,
+    }];
+  } else if (details.length > 0) {
+    if (!details[0].destination && existingDest) {
+      details[0].destination = existingDest;
+    }
+    if (!details[0].incoterm && existingIncoterm) {
+      details[0].incoterm = existingIncoterm;
+    }
+  }
+
+  return details;
+}
+
 export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, onSaveSuccess }) {
   const { masters, loading: mastersLoading } = useEnquiriesMasters();
   const {
@@ -229,37 +270,11 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         setCreatedByName(editData.createdByName || editData.creator?.name || "");
         const existingDest = editData.destinationCountry || editData.destinationPort || editData.destinationCity || "";
         const existingIncoterm = resolveIncotermFromData(editData, shipmentTypes);
-        let resolvedTransportDetails = (editData.transportDetails && editData.transportDetails.length > 0)
-          ? editData.transportDetails.map((r, i) => {
-            const parsedDestination = parseRouteLocation(r.destination || existingDest);
-            return {
-              sequence: r.sequence || i + 1,
-              origin: r.origin || editData.originPort || editData.originCity || editData.originCountryId || "",
-              incoterm: r.incoterm || existingIncoterm || "",
-              destination: r.destination || existingDest,
-              destinationCountry: r.destinationCountry || parsedDestination.country || "",
-              destinationCity: r.destinationCity || parsedDestination.city || "",
-              destinationPlace: r.destinationPlace || parsedDestination.place || "",
-              destinationZipCode: r.destinationZipCode || parsedDestination.zipCode || "",
-            };
-          })
-          : [];
-
-        if (resolvedTransportDetails.length === 0 && (existingDest || existingIncoterm)) {
-          resolvedTransportDetails = [{
-            sequence: 1,
-            origin: editData.originPort || editData.originCity || editData.originCountryId || "",
-            incoterm: existingIncoterm || "",
-            destination: existingDest,
-          }];
-        } else if (resolvedTransportDetails.length > 0) {
-          if (!resolvedTransportDetails[0].destination && existingDest) {
-            resolvedTransportDetails[0].destination = existingDest;
-          }
-          if (!resolvedTransportDetails[0].incoterm && existingIncoterm) {
-            resolvedTransportDetails[0].incoterm = existingIncoterm;
-          }
-        }
+        const resolvedTransportDetails = buildTransportDetailsFromEnquiry(
+          editData,
+          existingDest,
+          existingIncoterm,
+        );
 
         const initialForm = {
           enquiryNo: editData.enquiryNo || "",
@@ -316,37 +331,11 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
 
               const freshDest = fresh.destinationCountry || fresh.destinationPort || fresh.destinationCity || existingDest;
               const freshIncoterm = resolveIncotermFromData(fresh, shipmentTypes) || existingIncoterm;
-              let freshTransportDetails = (fresh.transportDetails && fresh.transportDetails.length > 0)
-                ? fresh.transportDetails.map((r, i) => {
-                  const parsedDestination = parseRouteLocation(r.destination || freshDest);
-                  return {
-                    sequence: r.sequence || i + 1,
-                    origin: r.origin || fresh.originPort || fresh.originCity || fresh.originCountryId || "",
-                    incoterm: r.incoterm || freshIncoterm || "",
-                    destination: r.destination || freshDest,
-                    destinationCountry: r.destinationCountry || parsedDestination.country || "",
-                    destinationCity: r.destinationCity || parsedDestination.city || "",
-                    destinationPlace: r.destinationPlace || parsedDestination.place || "",
-                    destinationZipCode: r.destinationZipCode || parsedDestination.zipCode || "",
-                  };
-                })
-                : [];
-
-              if (freshTransportDetails.length === 0 && (freshDest || freshIncoterm)) {
-                freshTransportDetails = [{
-                  sequence: 1,
-                  origin: fresh.originPort || fresh.originCity || fresh.originCountryId || "",
-                  incoterm: freshIncoterm || "",
-                  destination: freshDest,
-                }];
-              } else if (freshTransportDetails.length > 0) {
-                if (!freshTransportDetails[0].destination && freshDest) {
-                  freshTransportDetails[0].destination = freshDest;
-                }
-                if (!freshTransportDetails[0].incoterm && freshIncoterm) {
-                  freshTransportDetails[0].incoterm = freshIncoterm;
-                }
-              }
+              const freshTransportDetails = buildTransportDetailsFromEnquiry(
+                fresh,
+                freshDest,
+                freshIncoterm,
+              );
 
               const freshForm = {
                 enquiryNo: fresh.enquiryNo || "",
@@ -876,7 +865,15 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
         payload.transportDetails = form.transportDetails
           .filter((r) => (r.origin && r.origin.trim()) || (r.incoterm && r.incoterm.trim()) || (r.destination && r.destination.trim()))
           .map((r, i) => {
-            const parsedDestination = parseRouteLocation(r.destination || "");
+            const hasStructuredDest = Boolean(
+              r.destinationCountry ||
+                r.destinationCity ||
+                r.destinationPlace ||
+                r.destinationZipCode,
+            );
+            const parsedDestination = hasStructuredDest
+              ? { country: "", city: "", place: "", zipCode: "" }
+              : parseRouteLocation(r.destination || "");
             return {
               sequence: i + 1,
               origin: (r.origin || "").trim(),
@@ -889,10 +886,14 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
             };
           });
 
-        const firstDest = payload.transportDetails.find((r) => r.destination)?.destination;
-        if (firstDest) {
-          const parsedFirstDest = parseRouteLocation(firstDest);
-          payload.destinationCountry = parsedFirstDest.country || firstDest;
+        const firstDestRoute = payload.transportDetails.find(
+          (r) => r.destinationCountry || (r.destination && r.destination.trim()),
+        );
+        if (firstDestRoute) {
+          payload.destinationCountry =
+            firstDestRoute.destinationCountry ||
+            parseRouteLocation(firstDestRoute.destination || "").country ||
+            firstDestRoute.destination;
         }
       }
 
@@ -1671,12 +1672,19 @@ export default function EnquiryDrawer({ isOpen, onClose, editData, isViewMode, o
                   <TransportDetailsGrid
                     routes={form.transportDetails || []}
                     onChange={(updated) => {
-                      const firstDest = updated.find((r) => r.destination && r.destination.trim())?.destination || "";
-                      const parsedFirstDest = parseRouteLocation(firstDest);
+                      const firstDestRoute = updated.find(
+                        (r) => r.destinationCountry || (r.destination && r.destination.trim()),
+                      );
+                      const parsedFirstDest = firstDestRoute
+                        ? parseRouteLocation(firstDestRoute.destination || "")
+                        : { country: "" };
                       setForm((f) => ({
                         ...f,
                         transportDetails: updated,
-                        destinationCountry: parsedFirstDest.country || f.destinationCountry,
+                        destinationCountry:
+                          firstDestRoute?.destinationCountry ||
+                          parsedFirstDest.country ||
+                          f.destinationCountry,
                       }));
                     }}
                     shipmentTypes={shipmentTypes}

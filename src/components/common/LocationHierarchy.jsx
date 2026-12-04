@@ -64,7 +64,9 @@ export default function LocationHierarchy({
   const selectedStateCode = useMemo(() => {
     if (!selectedCountryCode || !stateValue) return "";
     const s = State.getStatesOfCountry(selectedCountryCode).find(
-      (s) => s.name.toLowerCase() === stateValue.toLowerCase()
+      (s) =>
+        s.name.toLowerCase() === stateValue.toLowerCase() ||
+        s.isoCode.toLowerCase() === stateValue.toLowerCase()
     );
     return s ? s.isoCode : "";
   }, [selectedCountryCode, stateValue]);
@@ -149,12 +151,29 @@ export default function LocationHierarchy({
     [countryValue]
   );
   const selectedStateOption = useMemo(
-    () => (stateValue ? { value: stateValue, label: stateValue } : null),
-    [stateValue]
+    () => {
+      if (!stateValue) return null;
+      const option = stateOptions.find(
+        (state) =>
+          state.value.toLowerCase() === stateValue.toLowerCase() ||
+          state.isoCode?.toLowerCase() === stateValue.toLowerCase()
+      );
+      return option
+        ? { ...option, value: stateValue }
+        : { value: stateValue, label: stateValue };
+    },
+    [stateOptions, stateValue]
   );
   const selectedCityOption = useMemo(
-    () => (cityValue ? { value: cityValue, label: cityValue } : null),
-    [cityValue]
+    () => {
+      if (!cityValue) return null;
+      return (
+        cityOptions.find(
+          (city) => city.value.toLowerCase() === cityValue.toLowerCase()
+        ) || { value: cityValue, label: cityValue }
+      );
+    },
+    [cityOptions, cityValue]
   );
 
   // ── Handlers ────────────────────────────────────────────────────────────────
@@ -347,7 +366,12 @@ export default function LocationHierarchy({
           {labelPrefix} State
         </label>
         <CreatableSelect
-          isClearable
+          isClearable={prefix !== "destination"}
+          components={
+            prefix === "destination"
+              ? { ClearIndicator: () => null }
+              : undefined
+          }
           options={stateOptions}
           value={selectedStateOption}
           onChange={handleStateChange}
@@ -375,7 +399,12 @@ export default function LocationHierarchy({
           {labelPrefix} City
         </label>
         <CreatableSelect
-          isClearable
+          isClearable={prefix !== "destination"}
+          components={
+            prefix === "destination"
+              ? { ClearIndicator: () => null }
+              : undefined
+          }
           options={cityOptions}
           value={selectedCityOption}
           onChange={handleCityChange}

@@ -1,5 +1,7 @@
 import React from "react";
-import { MessageCircle, Trash2, FileSignature, Edit2, Eye, Truck, MapPin } from "lucide-react";
+import { MessageCircle, Trash2, FileSignature, Edit2, Eye, Truck } from "lucide-react";
+import ReactCountryFlag from "react-country-flag";
+import { getAlpha2Code } from "@/lib/countryUtils";
 import PriceHistoryTooltip from "./PriceHistoryTooltip";
 
 export default function EnquiriesTable({ enquiries, loading, onFollowUp, onDelete, onExecute, onEdit, onView, onOpenTransport, onSortBusinessReference, isOrderMode, highlightOverdue = false }) {
@@ -45,23 +47,31 @@ export default function EnquiriesTable({ enquiries, loading, onFollowUp, onDelet
   };
 
   const getDestinationText = (e) => {
-    let icon = "";
-    if (e.shipmentMode === "SHIP" || e.shipmentType === "VESSEL" || e.shipmentType === "FCL") icon = "🚢 ";
-    else if (e.shipmentMode === "ROAD" || e.shipmentType === "TRUCK" || e.shipmentType === "TRUCK_WAGON") icon = "🚛 ";
-    else if (e.shipmentMode === "RAIL" || e.shipmentType === "WAGON") icon = "🚆 ";
+    const route = Array.isArray(e.transportDetails)
+      ? e.transportDetails.find((detail) =>
+          detail?.destinationCountry || detail?.destinationCity || detail?.destinationPlace,
+        )
+      : null;
 
-    if (e.shipmentMode === "SHIP" || e.shipmentType === "VESSEL" || e.shipmentType === "FCL") {
-      const port = e.destinationPort || e.podName;
-      if (port) return `${icon}${port}`;
-      if (e.destinationCountry) return `${icon}${e.destinationCountry}`;
-      return "—";
-    }
+    const country = route?.destinationCountry || e.destinationCountry || "";
+    const city = route?.destinationCity || e.destinationCity || "";
 
-    if (e.destinationCountry) {
-      return icon ? `${icon}${e.destinationCountry}` : e.destinationCountry;
-    }
+    return [city, country].filter(Boolean).join(", ") || "—";
+  };
 
-    return e.podName || "—";
+  const getPodText = (e) => {
+    const route = Array.isArray(e.transportDetails)
+      ? e.transportDetails.find((detail) => detail?.destinationPlace)
+      : null;
+
+    return route?.destinationPlace || e.destinationPlace || e.podName || "—";
+  };
+
+  const getDestinationCountry = (e) => {
+    const route = Array.isArray(e.transportDetails)
+      ? e.transportDetails.find((detail) => detail?.destinationCountry)
+      : null;
+    return route?.destinationCountry || e.destinationCountry || "";
   };
 
   const getShipmentTypeLabel = (type) => {
@@ -87,7 +97,7 @@ export default function EnquiriesTable({ enquiries, loading, onFollowUp, onDelet
       <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50/60">
-            {["Enquiry No.", "Date", "Partner", "Product", "Destination", "Qty (MT)", "Shipment Date", isOrderMode ? "Price" : "Bid", "Offer", "Created By", "Actions"].map((h, index) => {
+            {["Enquiry No.", "Date", "Partner", "Product", "Destination", "POD", "Qty (MT)", "Shipment Date", isOrderMode ? "Price" : "Bid", "Offer", "Created By", "Actions"].map((h, index) => {
               let stickyClass = "";
               if (index === 0) {
                 stickyClass = "sticky left-0 z-30 bg-[#f9fafb] w-[120px] min-w-[120px] max-w-[120px] xl:static xl:z-auto xl:bg-transparent xl:w-auto xl:min-w-0 xl:max-w-none";
@@ -143,7 +153,25 @@ export default function EnquiriesTable({ enquiries, loading, onFollowUp, onDelet
                   {e.productName || "—"}
                 </td>
                 <td className="px-3 py-3 text-gray-600 whitespace-nowrap max-w-[200px] truncate" title={getDestinationText(e)}>
-                  {getDestinationText(e)}
+                  {(() => {
+                    const country = getDestinationCountry(e);
+                    const countryCode = getAlpha2Code(country);
+                    return (
+                      <span className="inline-flex items-center gap-1.5">
+                        {countryCode && (
+                          <ReactCountryFlag
+                            svg
+                            countryCode={countryCode}
+                            style={{ width: "1em", height: "1em" }}
+                          />
+                        )}
+                        <span>{getDestinationText(e)}</span>
+                      </span>
+                    );
+                  })()}
+                </td>
+                <td className="px-3 py-3 text-gray-600 whitespace-nowrap max-w-[180px] truncate" title={getPodText(e)}>
+                  {getPodText(e)}
                 </td>
                 <td className="px-3 py-3 text-gray-800 font-semibold tabular-nums">
                   {Number(e.quantity || 0).toLocaleString("en-IN")}

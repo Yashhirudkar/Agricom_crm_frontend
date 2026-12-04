@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Ship,
   AlertCircle,
   RefreshCw,
   ChevronRight,
@@ -76,10 +75,8 @@ export default function ShipmentListPage({
   contextContractNo,
 }) {
   const router = useRouter();
-  // Active Tab: "pending" | "executed"
   const [activeTab, setActiveTab] = useState("pending");
 
-  // Per-tab pagination and sorting state
   const [tabParams, setTabParams] = useState({
     pending: {
       page: 1,
@@ -95,18 +92,15 @@ export default function ShipmentListPage({
     },
   });
 
-  // Common filters shared across tabs
   const [commonFilters, setCommonFilters] = useState({
     search: contextContractNo || "",
   });
 
-  // Tab counts from backend
   const [tabCounts, setTabCounts] = useState({
     pending: 0,
     executed: 0,
   });
 
-  // Combined filters for subcomponents
   const filters = useMemo(() => {
     const currentTabParams = tabParams[activeTab] || {
       page: 1,
@@ -125,7 +119,6 @@ export default function ShipmentListPage({
     };
   }, [commonFilters, tabParams, activeTab]);
 
-  // Toast state (matches existing project pattern)
   const [toastMsg, setToastMsg] = useState(null);
   const showToast = (msg, type = "success") => {
     setToastMsg({ msg, type });
@@ -163,16 +156,17 @@ export default function ShipmentListPage({
   });
 
   // Modal / Drawer Active States
-  const [activeShipment, setActiveShipment] = useState(null); // Detail drawer target
+  const [activeShipment, setActiveShipment] = useState(null);
   const [cargoShipment, setCargoShipment] = useState(null);
-  const [freightShipment, setFreightShipment] = useState(null); // Freight allocation drawer target
-  const [stuffingShipments, setStuffingShipments] = useState([]); // Shared stuffing execution target(s)
+  const [freightShipment, setFreightShipment] = useState(null);
+  const [stuffingShipments, setStuffingShipments] = useState([]);
   const [queuedStuffingShipments, setQueuedStuffingShipments] = useState([]);
-  const [editShipment, setEditShipment] = useState(null); // Edit modal target
-  const [viewContractId, setViewContractId] = useState(null); // Contract modal target
-  const [docContract, setDocContract] = useState(null); // Document drawer target
-  const [selectedShipments, setSelectedShipments] = useState([]); // Bulk actions checkbox tracker
-  const [selectedShipmentDetailsById, setSelectedShipmentDetailsById] = useState({});
+  const [editShipment, setEditShipment] = useState(null);
+  const [viewContractId, setViewContractId] = useState(null);
+  const [docContract, setDocContract] = useState(null);
+  const [selectedShipments, setSelectedShipments] = useState([]);
+  const [selectedShipmentDetailsById, setSelectedShipmentDetailsById] =
+    useState({});
   const [executingBulk, setExecutingBulk] = useState(false);
 
   const updateSelectedShipments = (updaterOrNextIds) => {
@@ -305,7 +299,7 @@ export default function ShipmentListPage({
           ? `?shipmentIds=${targetIds.join(",")}`
           : `?shipmentId=${targetIds[0]}`;
 
-      // 1. Purchase Contract available? -> No -> Create / Open Purchase Contract flow
+      // 1. Purchase Contract available?
       const allHaveLinkedPc = selectedForBulk.every(hasLinkedPurchaseContract);
       if (!allHaveLinkedPc) {
         const existingPurchaseContractsResponse =
@@ -331,7 +325,9 @@ export default function ShipmentListPage({
           });
           const createdPc = createRes?.data?.data || createRes?.data;
           if (createdPc?.id) {
-            router.push(`/sales/purchase-contracts/${createdPc.id}${shipmentQuery}`);
+            router.push(
+              `/sales/purchase-contracts/${createdPc.id}${shipmentQuery}`,
+            );
             return;
           }
           showToast(
@@ -356,12 +352,14 @@ export default function ShipmentListPage({
           targetPc?.id &&
           (targetPc.status === "Draft" || hasMissingShipmentPcLink)
         ) {
-          router.push(`/sales/purchase-contracts/${targetPc.id}${shipmentQuery}`);
+          router.push(
+            `/sales/purchase-contracts/${targetPc.id}${shipmentQuery}`,
+          );
           return;
         }
       }
 
-      // 2. Cargo Allocation complete? -> No -> Cargo Allocation
+      // 2. Cargo Allocation complete?
       const pendingCargoShipments = selectedForBulk.filter(
         (shipment) => !shipment?.cargoReady,
       );
@@ -377,7 +375,7 @@ export default function ShipmentListPage({
         return;
       }
 
-      // 3. Freight Allocation complete? -> No -> Transport/Freight Workspace
+      // 3. Freight Allocation complete?
       const pendingFreightShipments = selectedForBulk.filter(
         (shipment) =>
           isFreightRequiredForShipment(shipment) &&
@@ -408,7 +406,7 @@ export default function ShipmentListPage({
         return;
       }
 
-      // 4. Shipment Ready? -> Single vs Combined Stuffing Execution
+      // 4. Shipment Ready?
       const unreadyShipments = selectedForBulk.filter(
         (shipment) =>
           !(shipment.canExecute === true || shipment.readyForShipment === true),
@@ -416,7 +414,8 @@ export default function ShipmentListPage({
       if (unreadyShipments.length > 0) {
         const blockedByManualOverride = unreadyShipments.find(
           (shipment) =>
-            shipment?.isManualOverride && shipment?.manualReadyOverride === false,
+            shipment?.isManualOverride &&
+            shipment?.manualReadyOverride === false,
         );
         showToast(
           blockedByManualOverride?.manualReadyReason
@@ -630,7 +629,6 @@ export default function ShipmentListPage({
     }
   };
 
-  // Handle successful execution with automatic movement between tabs
   const handleShipmentExecuted = (executedShipment) => {
     if (activeTab === "pending") {
       setShipments((prev) => prev.filter((s) => s.id !== executedShipment.id));
@@ -679,7 +677,7 @@ export default function ShipmentListPage({
     fetchStats();
   }, [fetchShipments]);
 
-  // Deep Link Selection Handler (supports ?shipmentId=X&openCargo=true)
+  // Deep Link Selection Handler
   useEffect(() => {
     if (preSelectedShipmentId) {
       const loadPreselected = async () => {
@@ -700,12 +698,10 @@ export default function ShipmentListPage({
               });
               const resolved = timelineRes?.data?.data?.[0] || match;
               if (preOpenCargo) {
-                // Delegate to handleOpenCargoAllocation to ensure MTT opens modal, not workspace
                 handleOpenCargoAllocation(resolved);
               } else if (preOpenFreight) {
                 openShipmentFreightWorkflow(resolved, router);
               } else {
-                // Default: open ShipmentDetailsDrawer
                 setActiveShipment(resolved);
               }
             }
@@ -738,7 +734,6 @@ export default function ShipmentListPage({
 
   const handlePrintSingleShipment = (shipment) => {
     showToast(`Preparing print layout for ${shipment.shipmentReference}...`);
-    // Direct browser print logic or window focus print
     const printWindow = window.open("", "_blank");
     printWindow.document.write(`
       <html>
@@ -787,134 +782,128 @@ export default function ShipmentListPage({
     {
       label: "Total Shipments",
       value: stats.total,
-      badgeColor: "bg-[#007aff]",
+      badgeColor: "bg-blue-600",
     },
-    { label: "Delayed", value: stats.delayed, badgeColor: "bg-red-500" },
+    { label: "Delayed", value: stats.delayed, badgeColor: "bg-red-600" },
   ];
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden p-3 sm:p-4 lg:p-5 xl:p-6 max-w-[1700px] mx-auto space-y-2 lg:space-y-3 print:p-0 print:shadow-none">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden p-4 md:p-6 max-w-[1700px] mx-auto space-y-4 print:p-0 print:shadow-none">
       {/* Toast Notification */}
       {toastMsg && (
         <div
-          className={`fixed top-5 right-5 z-[500] flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-xs font-bold text-white transition-all animate-in fade-in slide-in-from-top-4 duration-300 ${toastMsg.type === "error" ? "bg-red-500" : "bg-green-500"
+          className={`fixed top-5 right-5 z-[500] flex items-center gap-2 px-4 py-2.5 rounded-md shadow-md text-xs font-medium text-white ${toastMsg.type === "error" ? "bg-red-600" : "bg-emerald-600"
             }`}
         >
-          {toastMsg.type === "error" ? (
-            <AlertCircle className="h-4 w-4" />
-          ) : (
-            <AlertCircle className="h-4 w-4 hidden" />
+          {toastMsg.type === "error" && (
+            <AlertCircle className="h-4 w-4 shrink-0" />
           )}
           {toastMsg.msg}
         </div>
       )}
 
-      {/* Smart Context Breadcrumb Banner (shown when navigated via URL params) */}
+      {/* Smart Context Breadcrumb Banner */}
       {(preSelectedShipmentId || contextContractNo) && (
-        <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-2.5 bg-indigo-50/80 border border-indigo-100 rounded-xl text-xs font-semibold text-indigo-700 print:hidden">
-          <Boxes className="h-3.5 w-3.5 text-indigo-500 flex-shrink-0" />
-          <span className="text-indigo-800">Shipments Registry</span>
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 bg-blue-50 border border-blue-200 rounded-md text-xs font-medium text-blue-800 print:hidden">
+          <Boxes className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+          <span>Shipments Registry</span>
           {contextContractNo && (
             <>
-              <ChevronRight className="h-3 w-3 text-indigo-400" />
-              <span className="text-indigo-900 font-bold">
+              <ChevronRight className="h-3 w-3 text-blue-400" />
+              <span className="font-semibold text-blue-900">
                 {contextContractNo}
               </span>
             </>
           )}
           {preOpenCargo && (
-            <span className="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800 border border-cyan-200">
+            <span className="ml-auto px-2 py-0.5 rounded text-[11px] font-medium bg-white text-blue-700 border border-blue-200">
               Auto-Opening Cargo Allocation
             </span>
           )}
         </div>
       )}
 
-      {/* Header section */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 print:hidden">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
         <div className="min-w-0">
-          <h1 className="text-xl max-sm:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-            <Ship className="h-5.5 w-5.5 text-[#007aff]" />
+          <h1 className="text-lg font-semibold text-gray-900">
             Shipments Management
           </h1>
-          <p className="text-xs text-gray-400 font-medium mt-0.5 max-w-3xl">
+          <p className="text-xs text-gray-500 mt-0.5">
             Track and monitor shipment timeline states, documentation
             completeness, and operational workflow statuses.
           </p>
         </div>
-        <div className="flex w-full lg:w-auto items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handleExportExcel}
             disabled={exporting}
-            className="flex-1 lg:flex-none max-sm:flex-none max-sm:w-8 max-sm:px-0 justify-center px-3 py-1.5 min-h-[32px] sm:min-h-[36px] border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-lg lg:rounded-xl flex items-center gap-1.5 text-[12px] sm:text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md text-xs font-medium cursor-pointer transition-colors disabled:opacity-50"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-gray-500" />
             <span className="hidden sm:inline">
               {exporting ? "Exporting..." : "Export Excel"}
             </span>
           </button>
           <button
+            type="button"
             onClick={() => fetchShipments()}
-            className="flex-1 lg:flex-none max-sm:flex-none max-sm:w-8 max-sm:px-0 justify-center px-3 py-1.5 min-h-[32px] sm:min-h-[36px] border border-gray-200 hover:bg-gray-50 text-gray-600 rounded-lg lg:rounded-xl flex items-center gap-1.5 text-[12px] sm:text-xs font-semibold cursor-pointer transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md text-xs font-medium cursor-pointer transition-colors"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5 text-gray-500" />
             <span className="hidden sm:inline">Refresh Registry</span>
           </button>
         </div>
       </div>
 
-      {/* Main Container Card: Unified Filter, Table and Pagination */}
-      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden print:border-none">
+      {/* Unified Traditional Container: Tabs + Filter + Table + Pagination */}
+      <div className="flex min-h-0 flex-1 flex-col bg-white rounded-lg border border-gray-200 overflow-hidden print:border-none">
         {/* Navigation Tabs */}
-        <div className="border-b border-gray-200 px-3 sm:px-5 bg-white flex items-center justify-between print:hidden">
-          <div className="flex items-center gap-1 sm:gap-4">
+        <div className="bg-gray-50/80 border-b border-gray-200 px-4 flex items-center justify-between print:hidden">
+          <div className="flex items-center gap-1 -mb-px">
             <button
               type="button"
               onClick={() => handleTabChange("pending")}
-              className={`relative py-3.5 px-3 sm:px-4 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-200 cursor-pointer ${activeTab === "pending"
-                ? "text-[#007aff] font-bold"
-                : "text-gray-500 hover:text-gray-900"
+              className={`px-3 py-3 text-xs font-medium whitespace-nowrap border-b-2 inline-flex items-center gap-2 transition-colors cursor-pointer ${activeTab === "pending"
+                  ? "border-blue-600 text-blue-600 font-semibold"
+                  : "border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
                 }`}
             >
               <span>Pending</span>
               <span
-                className={`px-2 py-0.5 text-[11px] sm:text-xs rounded-full font-bold transition-all duration-200 ${activeTab === "pending"
-                  ? "bg-blue-50 text-[#007aff] ring-1 ring-blue-500/20"
-                  : "bg-gray-100 text-gray-600"
+                className={`px-1.5 py-0.5 text-[11px] rounded font-medium tabular-nums ${activeTab === "pending"
+                    ? "bg-blue-50 text-blue-700"
+                    : "bg-gray-200/70 text-gray-600"
                   }`}
               >
                 {tabCounts.pending}
               </span>
-              {activeTab === "pending" && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#007aff] rounded-t-full transition-all duration-200" />
-              )}
             </button>
 
             <button
               type="button"
               onClick={() => handleTabChange("executed")}
-              className={`relative py-3.5 px-3 sm:px-4 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-200 cursor-pointer ${activeTab === "executed"
-                ? "text-[#007aff] font-bold"
-                : "text-gray-500 hover:text-gray-900"
+              className={`px-3 py-3 text-xs font-medium whitespace-nowrap border-b-2 inline-flex items-center gap-2 transition-colors cursor-pointer ${activeTab === "executed"
+                  ? "border-blue-600 text-blue-600 font-semibold"
+                  : "border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300"
                 }`}
             >
               <span>Stuffed / Executed</span>
               <span
-                className={`px-2 py-0.5 text-[11px] sm:text-xs rounded-full font-bold transition-all duration-200 ${activeTab === "executed"
-                  ? "bg-blue-50 text-[#007aff] ring-1 ring-blue-500/20"
-                  : "bg-gray-100 text-gray-600"
+                className={`px-1.5 py-0.5 text-[11px] rounded font-medium tabular-nums ${activeTab === "executed"
+                    ? "bg-blue-50 text-blue-700"
+                    : "bg-gray-200/70 text-gray-600"
                   }`}
               >
                 {tabCounts.executed}
               </span>
-              {activeTab === "executed" && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#007aff] rounded-t-full transition-all duration-200" />
-              )}
             </button>
           </div>
         </div>
 
-        <div className="print:hidden">
+        {/* Filter Bar */}
+        <div className="border-b border-gray-200 print:hidden">
           <ShipmentsFilter
             filters={filters}
             setFilters={handleSetFilters}
@@ -928,6 +917,8 @@ export default function ShipmentListPage({
             onExecuteBulk={handleExecuteWorkspace}
           />
         </div>
+
+        {/* Table */}
         <ShipmentsTable
           onRefresh={fetchShipments}
           onShipmentExecuted={handleShipmentExecuted}
@@ -966,6 +957,7 @@ export default function ShipmentListPage({
           }}
         />
 
+        {/* Footer Pagination */}
         <div className="print:hidden">
           <Pagination
             currentPage={tabParams[activeTab]?.page || 1}
@@ -989,7 +981,7 @@ export default function ShipmentListPage({
         </div>
       </div>
 
-      {/* Shipment Details Drawer (Commercial Document) */}
+      {/* Shipment Details Drawer */}
       {activeShipment && (
         <ShipmentDetailsDrawer
           shipment={activeShipment}
@@ -1009,7 +1001,7 @@ export default function ShipmentListPage({
         />
       )}
 
-      {/* Shipment-level Cargo Allocation status and Ready Date */}
+      {/* Cargo Allocation Modal */}
       {cargoShipment && (
         <ShipmentCargoReadinessModal
           key={cargoShipment.id}
@@ -1019,7 +1011,7 @@ export default function ShipmentListPage({
         />
       )}
 
-      {/* Freight Allocation Dedicated Drawer */}
+      {/* Freight Allocation Drawer */}
       {freightShipment &&
         isFreightRequiredForShipment(freightShipment) &&
         isFreightAllocatedForShipment(freightShipment) && (
@@ -1043,7 +1035,7 @@ export default function ShipmentListPage({
         />
       )}
 
-      {/* Contract Details Popup (Reused from Sales Contracts) */}
+      {/* Contract Details Popup */}
       {viewContractId && (
         <ContractViewModal
           contractId={viewContractId}
@@ -1110,7 +1102,7 @@ export default function ShipmentListPage({
         />
       )}
 
-      {/* Document Upload Drawer (Reused from Sales Contracts) */}
+      {/* Document Upload Drawer */}
       {docContract && (
         <DocumentUploadDrawer
           contract={docContract}

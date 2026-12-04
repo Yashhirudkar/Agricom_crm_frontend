@@ -86,18 +86,18 @@ export default function ExportInvoicePrintDocument({
     (isShipMovement ? "SHIP" : "ROAD");
   const isCombinedGroupInvoice = Boolean(
     invoice.isMultiShipment ||
-      invoice.stuffingGroupId ||
-      invoice.stuffingGroupLink?.stuffingGroupId ||
-      invoice.metadata?.isMultiShipment ||
-      invoice.metadata?.stuffingGroupId ||
-      (Array.isArray(invoice.stuffingIds) && invoice.stuffingIds.length > 1) ||
-      (Array.isArray(invoice.metadata?.stuffingIds) &&
-        invoice.metadata.stuffingIds.length > 1) ||
-      (Array.isArray(invoice.stuffingGroupLink?.shipmentIds) &&
-        invoice.stuffingGroupLink.shipmentIds.length > 1) ||
-      (Array.isArray(invoice.shipmentIds) && invoice.shipmentIds.length > 1) ||
-      (Array.isArray(invoice.metadata?.shipmentIds) &&
-        invoice.metadata.shipmentIds.length > 1),
+    invoice.stuffingGroupId ||
+    invoice.stuffingGroupLink?.stuffingGroupId ||
+    invoice.metadata?.isMultiShipment ||
+    invoice.metadata?.stuffingGroupId ||
+    (Array.isArray(invoice.stuffingIds) && invoice.stuffingIds.length > 1) ||
+    (Array.isArray(invoice.metadata?.stuffingIds) &&
+      invoice.metadata.stuffingIds.length > 1) ||
+    (Array.isArray(invoice.stuffingGroupLink?.shipmentIds) &&
+      invoice.stuffingGroupLink.shipmentIds.length > 1) ||
+    (Array.isArray(invoice.shipmentIds) && invoice.shipmentIds.length > 1) ||
+    (Array.isArray(invoice.metadata?.shipmentIds) &&
+      invoice.metadata.shipmentIds.length > 1),
   );
 
   // Match company config from seller
@@ -232,7 +232,8 @@ export default function ExportInvoicePrintDocument({
         nostro.bankName || "",
         `ACCOUNT NO. : ${nostro.accountNumber || ""}`,
         `SWIFT CODE  : ${nostro.swiftCode || ""}`,
-        `BENEFICIARY NAME : ${benef}`,
+        "BENEFICIARY FOR FURTHER CREDIT TO :",
+        benef,
         `BANK NAME        : ${domestic?.bankName || ""}`,
         `ACCOUNT NO.      : ${domestic?.accountNumber || ""}`,
         `SWIFT CODE       : ${domestic?.swiftCode || ""}`,
@@ -313,6 +314,12 @@ export default function ExportInvoicePrintDocument({
     return str.toUpperCase();
   };
 
+  const bankDetailsText = renderBankDetails();
+  const bankDetailsLines = bankDetailsText.split("\n");
+  const beneficiaryBlockIndex = bankDetailsLines.findIndex(
+    (line) => line.trim().startsWith("BENEFICIARY FOR FURTHER CREDIT TO")
+  );
+
   return (
     <div
       id={id}
@@ -327,7 +334,7 @@ export default function ExportInvoicePrintDocument({
         @media print {
           @page {
             size: A4 portrait;
-            margin: 8mm 10mm 8mm 10mm;
+            margin: 0 10mm 5mm 10mm;
           }
           html,
           body {
@@ -447,7 +454,10 @@ export default function ExportInvoicePrintDocument({
       </div>
 
       {/* Main Outer Box */}
-      <div className="border border-black w-full flex flex-col bg-white">
+      <div
+        className="border border-black w-full flex flex-col mb-[10px] bg-white"
+        style={{ textTransform: "uppercase" }}
+      >
         {/* ========================================================= */}
         {/* SECTION 1: SELLER (LEFT) & INVOICE / EXPORTER / ORDER (RIGHT) */}
         {/* ========================================================= */}
@@ -839,13 +849,46 @@ export default function ExportInvoicePrintDocument({
                   colSpan={3}
                   className="px-1.5 pt-3 pb-2 border-r border-black align-bottom"
                   style={{
-                    minHeight: "135px",
-                    height: "135px",
+                    minHeight: "275px",
+                    height: "275px",
                     borderRight: "1px solid #000",
                   }}
                 >
-                  <div className="whitespace-pre-line text-black leading-[1.28]">
-                    {renderBankDetails()}
+                  <div
+                    className="whitespace-pre-line text-black leading-[1.28]"
+                    style={{ textTransform: "uppercase" }}
+                  >
+                    {bankDetailsLines.map((line, index) => {
+                      const isNostroHeading =
+                        line.trim() === "NOSTRO BANK DETAILS";
+                      const isBeneficiaryBlock =
+                        beneficiaryBlockIndex >= 0 &&
+                        index >= beneficiaryBlockIndex &&
+                        index <= beneficiaryBlockIndex + 1;
+                      const accountOrSwiftMatch = line.match(
+                        /^(\s*(?:ACCOUNT NO\.?|SWIFT CODE)\s*:\s*)(\s*)(.*)$/i
+                      );
+
+                      return (
+                        <span
+                          key={`${line}-${index}`}
+                          className={
+                            isNostroHeading || isBeneficiaryBlock ? "font-bold" : ""
+                          }
+                        >
+                          {accountOrSwiftMatch ? (
+                            <>
+                              {accountOrSwiftMatch[1]}
+                              {accountOrSwiftMatch[2]}
+                              <strong>{accountOrSwiftMatch[3]}</strong>
+                            </>
+                          ) : (
+                            line
+                          )}
+                          {index < bankDetailsLines.length - 1 ? "\n" : ""}
+                        </span>
+                      );
+                    })}
                   </div>
                 </td>
                 <td
@@ -893,7 +936,7 @@ export default function ExportInvoicePrintDocument({
                     borderRight: "1px solid #000",
                   }}
                 >
-                  Total {currencyLabel}
+                  TOTAL {currencyLabel.toUpperCase()}
                 </td>
                 {/* Final Total Amount cell with top & bottom border */}
                 <td
@@ -913,10 +956,10 @@ export default function ExportInvoicePrintDocument({
         {/* ========================================================= */}
         {/* SECTION 4: OPEN BOTTOM BOX (WORDS, CERT, STAMP, FOOTER)   */}
         {/* ========================================================= */}
-        <div className="px-1.5 pt-2 pb-2 flex flex-col justify-between min-h-[190px] page-break-avoid">
+        <div className="px-1.5 pt-2 pb-2 flex flex-col justify-between min-h-[160px] page-break-avoid">
           {/* Upper Content: Chargeable + Words + Cert on Left, Round Stamp on Right */}
           <div className="grid grid-cols-12 items-start">
-            <div className="col-span-8 space-y-2 pr-2">
+            <div className="col-span-8 space-y-0.5 pr-2">
               <div className="text-[11px] uppercase text-black">
                 AMOUNT CHARGEABLE: {currencyLabel} {chargeableDisplay}
               </div>
@@ -925,19 +968,20 @@ export default function ExportInvoicePrintDocument({
                 IN WORDS: {formatWordsDisplay()}
               </div>
 
-              <div className="text-[11px] uppercase text-black pt-1">
+              <div className="text-[11px] uppercase text-black">
                 {certificationText}
               </div>
+
             </div>
 
             {/* Stamp & Signature Overlay Area (Blend Mode) */}
-            <div className="col-span-4 relative h-32 w-full flex items-center justify-center select-none pt-1">
+            <div className="col-span-4 relative h-[104px] w-full flex items-center justify-center select-none">
               {/* Stamp (Base Layer) */}
               {resolvedStampUrl && !stampFailed ? (
                 <img
                   src={resolvedStampUrl}
                   alt="Company Stamp"
-                  className="absolute inset-0 m-auto max-h-40 max-w-[155px] object-contain pointer-events-none"
+                  className="absolute inset-0 m-auto max-h-[130px] max-w-[145px] object-contain pointer-events-none"
                   style={{ mixBlendMode: "multiply" }}
                   onError={() => setStampFailed(true)}
                 />
@@ -947,8 +991,8 @@ export default function ExportInvoicePrintDocument({
                   style={{ mixBlendMode: "multiply" }}
                 >
                   <svg
-                    width="125"
-                    height="125"
+                    width="108"
+                    height="108"
                     viewBox="0 0 120 120"
                     className="mx-auto select-none"
                   >
@@ -1037,7 +1081,7 @@ export default function ExportInvoicePrintDocument({
                 <img
                   src={resolvedSignatureUrl}
                   alt="Signature"
-                  className="absolute inset-0 m-auto max-h-30 max-w-[195px] object-contain z-10 pointer-events-none"
+                  className="absolute inset-0 m-auto max-h-[104px] max-w-[180px] object-contain z-10 pointer-events-none"
                   style={{ mixBlendMode: "multiply" }}
                   onError={() => setSignatureFailed(true)}
                 />
@@ -1045,8 +1089,7 @@ export default function ExportInvoicePrintDocument({
             </div>
           </div>
 
-          {/* Bottom Row: Declaration on Left, Single (AUTHORISED SIGNATORY) on Right */}
-          <div className="grid grid-cols-12 items-end pt-3">
+          <div className="relative -top-[5px] grid grid-cols-12 items-end pt-1">
             <div className="col-span-8 text-[11px] text-black leading-[1.25]">
               DECLARATION: We declare that this Invoice shows the actual price
               <br />
