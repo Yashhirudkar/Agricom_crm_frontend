@@ -19,19 +19,16 @@ import {
 } from "lucide-react";
 import { proformaInvoicesApi } from "../services/proformaInvoicesApi";
 import ProformaInvoicePrintDocument from "../components/ProformaInvoicePrintDocument";
+import {
+  calculateAdvanceAmounts,
+  formatMoneyAmount,
+  formatPercentageLabel,
+  parseAdvancePaymentTerm,
+} from "../utils/advancePaymentUtils";
 import { printInvoiceElement } from "@/modules/export-invoices/utils/printInvoiceUtil";
 import Pagination from "@/components/common/Pagination";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
-
-const STATUS_BADGES = {
-  Draft: "bg-slate-100 text-slate-700 border-slate-200",
-  Issued: "bg-blue-50 text-blue-700 border-blue-200",
-  "Advance Pending": "bg-amber-50 text-amber-700 border-amber-200",
-  "Advance Received": "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Closed: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  Cancelled: "bg-red-50 text-red-700 border-red-200",
-};
 
 const ALL_STATUSES = [
   "ALL",
@@ -43,12 +40,33 @@ const ALL_STATUSES = [
   "Cancelled",
 ];
 
-function formatMoney(val, currency = "USD") {
-  const num = Number(val) || 0;
-  return `${currency} ${num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+function resolvePiAmounts(pi) {
+  const totalAmount = Number(pi?.totalAmount) || Number(pi?.contractValue) || 0;
+  const storedAdvPct = Number(pi?.advancePercentage || 0);
+  const contractAdvPct = Number(pi?.salesContract?.advancePercentage || 0);
+  const parsedAdvPct = parseAdvancePaymentTerm(
+    pi?.paymentTerms,
+  ).advancePercentage;
+  const effectiveAdvPct =
+    storedAdvPct > 0
+      ? storedAdvPct
+      : contractAdvPct > 0
+        ? contractAdvPct
+        : parsedAdvPct;
+
+  const breakdown = calculateAdvanceAmounts(totalAmount, effectiveAdvPct);
+  const storedAdvAmt = Number(pi?.advanceAmount || 0);
+  const advanceAmount =
+    storedAdvAmt > 0 && storedAdvPct > 0
+      ? storedAdvAmt
+      : breakdown.advanceAmount || storedAdvAmt;
+
+  return {
+    currency: String(pi?.currency || "USD").trim().toUpperCase() || "USD",
+    totalAmount: breakdown.totalAmount,
+    advancePercentage: breakdown.advancePercentage,
+    advanceAmount,
+  };
 }
 
 export default function ProformaInvoiceListPage() {
@@ -143,16 +161,6 @@ export default function ProformaInvoiceListPage() {
     }
   };
 
-  const handlePrintOrPdf = (pi) => {
-    setPreviewPi(pi);
-    setTimeout(() => {
-      printInvoiceElement(
-        "proforma-invoice-list-print-area",
-        `Proforma_Invoice_${pi.piNumber}`,
-      );
-    }, 120);
-  };
-
   const handleCancel = async (pi) => {
     if (!window.confirm(`Cancel Proforma Invoice ${pi.piNumber}?`)) return;
     setActionBusyId(pi.id);
@@ -177,7 +185,7 @@ export default function ProformaInvoiceListPage() {
     setActionBusyId(pi.id);
     try {
       await proformaInvoicesApi.regenerate(pi.id);
-      toast.success(`Proforma Invoice regenerated from Sales Contract`);
+      toast.success("Proforma Invoice regenerated from Sales Contract");
       loadList();
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to regenerate PI");
@@ -199,107 +207,136 @@ export default function ProformaInvoiceListPage() {
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-blue-600" />
-            Proforma Invoices
-          </h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Advance payment proforma invoices auto-generated from Sales Contracts.
-          </p>
+    <div className="p-4 space-y-3.5">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
+            <FileSpreadsheet className="h-4 w-4" />
+          </span>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900 leading-tight">
+              Proforma Invoices
+            </h1>
+            <p className="text-[11px] text-slate-500">
+              Advance payment proforma invoices auto-generated from Sales Contracts.
+            </p>
+          </div>
         </div>
+
         <button
           type="button"
           onClick={loadList}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs cursor-pointer self-start sm:self-auto transition-colors"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </button>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by PI Number, Contract No., Business Ref, Product..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-hidden focus:border-blue-500"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg bg-white focus:outline-hidden focus:border-blue-500"
-        >
-          {ALL_STATUSES.map((st) => (
-            <option key={st} value={st}>
-              {st === "ALL" ? "All Statuses" : st}
-            </option>
-          ))}
-        </select>
-      </div>
+      {/* Unified Filter + Compact Table Card */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-2xs">
+        {/* Attached Filter Toolbar */}
+        <div className="px-3 py-2 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search Ref No., Buyer, Product..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-md bg-white focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all"
+              />
+            </div>
 
-      {/* Table */}
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-2xs">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-md bg-white focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all cursor-pointer"
+            >
+              {ALL_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st === "ALL" ? "All Statuses" : st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!loading && (
+            <span className="text-[11px] font-medium text-slate-500 hidden sm:inline-block tabular-nums">
+              {total} {total === 1 ? "record" : "records"}
+            </span>
+          )}
+        </div>
+
+        {/* Compact Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-200">
-              <tr>
-                <th className="py-2.5 px-3">PI Number</th>
-                <th className="py-2.5 px-3">Sales Contract No.</th>
-                <th className="py-2.5 px-3">Business Ref No.</th>
-                <th className="py-2.5 px-3">Buyer</th>
-                <th className="py-2.5 px-3">Product</th>
-                <th className="py-2.5 px-3 text-right">Quantity</th>
-                <th className="py-2.5 px-3">Currency</th>
-                <th className="py-2.5 px-3 text-right">Total Amount</th>
-                <th className="py-2.5 px-3 text-right">Advance %</th>
-                <th className="py-2.5 px-3 text-right">Advance Amount</th>
-                <th className="py-2.5 px-3">Payment Terms</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3">Created Date</th>
-                <th className="py-2.5 px-3 text-center">Actions</th>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-100/75 border-b border-slate-200 text-[10.5px] font-semibold uppercase tracking-wider text-slate-600">
+                <th className="py-2 px-3 border-r border-slate-200/60 whitespace-nowrap">
+                  Business Ref No.
+                </th>
+                <th className="py-2 px-3 border-r border-slate-200/60">
+                  Buyer
+                </th>
+                <th className="py-2 px-3 border-r border-slate-200/60">
+                  Product
+                </th>
+                <th className="py-2 px-3 border-r border-slate-200/60 text-right whitespace-nowrap">
+                  Amount
+                </th>
+                <th className="py-2 px-3 border-r border-slate-200/60 whitespace-nowrap">
+                  Created Date
+                </th>
+                <th className="py-2 px-3 text-center w-[130px]">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+
+            <tbody className="divide-y divide-slate-200/70 text-xs text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-gray-400">
-                    <Loader2 className="h-5 w-5 animate-spin inline mr-2" />
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                    <Loader2 className="h-4 w-4 animate-spin inline mr-2 text-blue-600" />
                     Loading Proforma Invoices...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-10 text-center text-gray-500">
+                  <td colSpan={6} className="py-10 text-center text-slate-500 text-xs">
                     No Proforma Invoices found. Enable{" "}
-                    <strong>Generate Proforma Invoice (PI)</strong> on a Sales
-                    Contract with Advance Payment terms to create one.
+                    <strong className="text-slate-700">
+                      Generate Proforma Invoice (PI)
+                    </strong>{" "}
+                    on a Sales Contract with Advance Payment terms to create one.
                   </td>
                 </tr>
               ) : (
-                items.map((pi) => {
-                  const isDraft = pi.status === "Draft";
+                items.map((pi, idx) => {
+                  const isEditable =
+                    pi.status !== "Cancelled" && pi.status !== "Closed";
                   const canRegen =
                     (canCreate || canEdit) &&
-                    (pi.status === "Draft" || pi.status === "Cancelled");
+                    Boolean(pi.salesContractId) &&
+                    pi.status !== "Closed";
                   const canCancel =
                     (canEdit || canDelete) &&
                     pi.status !== "Cancelled" &&
                     pi.status !== "Closed";
+                  const amounts = resolvePiAmounts(pi);
+                  const primaryAmount =
+                    amounts.totalAmount > 0 || amounts.advanceAmount === 0
+                      ? amounts.totalAmount
+                      : amounts.advanceAmount;
 
                   return (
                     <tr
@@ -307,58 +344,60 @@ export default function ProformaInvoiceListPage() {
                       onClick={() =>
                         router.push(`/documents/proforma-invoices/${pi.id}`)
                       }
-                      className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
+                      className={`${idx % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                        } hover:bg-blue-50/50 transition-colors cursor-pointer group`}
                     >
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700 whitespace-nowrap">
-                        <span>{pi.piNumber}</span>
-                      </td>
-                      <td className="py-2.5 px-3 font-medium whitespace-nowrap">
-                        {pi.contractNumber || "—"}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-gray-600 whitespace-nowrap">
+                      {/* Business Ref No. */}
+                      <td className="py-1.5 px-3 border-r border-slate-100 font-mono text-xs font-semibold text-blue-700 whitespace-nowrap">
                         {pi.businessRef || "—"}
                       </td>
-                      <td className="py-2.5 px-3 max-w-[160px] truncate">
+
+                      {/* Buyer */}
+                      <td
+                        className="py-1.5 px-3 border-r border-slate-100 font-medium text-slate-900 max-w-[260px] truncate"
+                        title={pi.buyerDetails?.name || ""}
+                      >
                         {pi.buyerDetails?.name || "—"}
                       </td>
-                      <td className="py-2.5 px-3 max-w-[150px] truncate">
+
+                      {/* Product */}
+                      <td
+                        className="py-1.5 px-3 border-r border-slate-100 text-slate-700 max-w-[240px] truncate"
+                        title={pi.productName || ""}
+                      >
                         {pi.productName || "—"}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
-                        {Number(pi.quantity || 0).toFixed(3)} MT
+
+                      {/* Amount */}
+                      <td className="py-1.5 px-3 border-r border-slate-100 text-right tabular-nums whitespace-nowrap leading-tight">
+                        <div className="font-semibold text-slate-900">
+                          {amounts.currency} {formatMoneyAmount(primaryAmount)}
+                        </div>
+                        {amounts.advancePercentage > 0 &&
+                          amounts.advancePercentage < 100 &&
+                          amounts.advanceAmount > 0 && (
+                            <div className="text-[10.5px] font-medium text-indigo-600">
+                              Adv ({formatPercentageLabel(amounts.advancePercentage)}%):{" "}
+                              {amounts.currency}{" "}
+                              {formatMoneyAmount(amounts.advanceAmount)}
+                            </div>
+                          )}
                       </td>
-                      <td className="py-2.5 px-3 font-semibold">
-                        {pi.currency || "USD"}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold whitespace-nowrap">
-                        {formatMoney(pi.totalAmount, pi.currency)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-semibold">
-                        {Number(pi.advancePercentage || 0)}%
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
-                        {formatMoney(pi.advanceAmount, pi.currency)}
-                      </td>
-                      <td className="py-2.5 px-3 max-w-[180px] truncate">
-                        {pi.paymentTerms || "—"}
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                            STATUS_BADGES[pi.status] ||
-                            "bg-gray-100 text-gray-700 border-gray-200"
-                          }`}
-                        >
-                          {pi.status}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap text-gray-500">
+
+                      {/* Created Date */}
+                      <td className="py-1.5 px-3 border-r border-slate-100 text-[11.5px] text-slate-500 font-medium tabular-nums whitespace-nowrap">
                         {pi.createdAt
-                          ? new Date(pi.createdAt).toLocaleDateString("en-GB")
+                          ? new Date(pi.createdAt).toLocaleDateString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })
                           : "—"}
                       </td>
+
+                      {/* Actions */}
                       <td
-                        className="py-2.5 px-3"
+                        className="py-1 px-2.5"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -366,58 +405,45 @@ export default function ProformaInvoiceListPage() {
                             type="button"
                             title="Preview A4 Document"
                             onClick={() => handleOpenPreview(pi)}
-                            className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                            className="p-1 rounded-md border border-transparent text-slate-500 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200/70 cursor-pointer transition-all"
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            title="Print"
-                            onClick={() => handlePrintOrPdf(pi)}
-                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 cursor-pointer"
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Download PDF"
-                            onClick={() => handlePrintOrPdf(pi)}
-                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 cursor-pointer"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </button>
-                          {isDraft && canEdit && (
+
+                          {isEditable && canEdit && (
                             <button
                               type="button"
-                              title="Edit (Draft only)"
+                              title="Edit"
                               onClick={() =>
                                 router.push(
                                   `/documents/proforma-invoices/${pi.id}/edit`,
                                 )
                               }
-                              className="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 cursor-pointer"
+                              className="p-1 rounded-md border border-transparent text-blue-600 hover:bg-blue-50 hover:border-blue-200/70 cursor-pointer transition-all"
                             >
                               <Edit2 className="h-3.5 w-3.5" />
                             </button>
                           )}
+
                           {canRegen && (
                             <button
                               type="button"
                               title="Regenerate from Sales Contract"
                               disabled={actionBusyId === pi.id}
                               onClick={() => handleRegenerate(pi)}
-                              className="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 cursor-pointer disabled:opacity-50"
+                              className="p-1 rounded-md border border-transparent text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200/70 cursor-pointer disabled:opacity-50 transition-all"
                             >
                               <RotateCcw className="h-3.5 w-3.5" />
                             </button>
                           )}
+
                           {canCancel && (
                             <button
                               type="button"
                               title="Cancel PI"
                               disabled={actionBusyId === pi.id}
                               onClick={() => handleCancel(pi)}
-                              className="p-1.5 rounded-md hover:bg-red-50 text-red-600 cursor-pointer disabled:opacity-50"
+                              className="p-1 rounded-md border border-transparent text-red-600 hover:bg-red-50 hover:border-red-200/70 cursor-pointer disabled:opacity-50 transition-all"
                             >
                               <XCircle className="h-3.5 w-3.5" />
                             </button>

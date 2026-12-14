@@ -185,7 +185,7 @@ export default function ProformaInvoiceViewPage({ id }) {
             </select>
           )}
 
-          {pi.status === "Draft" && canEdit && (
+          {pi.status !== "Cancelled" && pi.status !== "Closed" && canEdit && (
             <button
               type="button"
               onClick={() =>
@@ -198,7 +198,8 @@ export default function ProformaInvoiceViewPage({ id }) {
             </button>
           )}
 
-          {(pi.status === "Draft" || pi.status === "Cancelled") &&
+          {pi.salesContractId &&
+            pi.status !== "Closed" &&
             (canCreate || canEdit) && (
               <button
                 type="button"
