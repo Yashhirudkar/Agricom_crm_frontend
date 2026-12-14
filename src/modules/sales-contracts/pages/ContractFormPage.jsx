@@ -5,7 +5,10 @@ import { useSelector } from "react-redux";
 import { ArrowLeft, Save, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import axiosClient from "@/lib/axios";
-import { selectActiveCompany } from "@/store/slices/companyContextSlice";
+import {
+  selectActiveCompany,
+  selectActiveCompanyId,
+} from "@/store/slices/companyContextSlice";
 import { useSalesMasters } from "../hooks/useSalesContracts";
 import { salesContractApi } from "../services/salesContractApi";
 import { enquiryApi } from "@/modules/enquiries/services/enquiryApi";
@@ -14,6 +17,10 @@ import {
   getCurrentFinancialYear,
   getFinancialYearForDate,
 } from "../utils/dateUtils";
+import {
+  isContractNumberLockedForEdit,
+  resolveSellerFromEnquiry,
+} from "../utils/contractNumberUtils";
 import { cleanNumberValue, formatNumberDisplay } from "../utils/formatUtils";
 import {
   fromMilliUnits,
@@ -51,6 +58,8 @@ const defaultForm = () => ({
   buyerId: "",
   buyer: null,
   sellerId: null,
+  sellerName: "",
+  initialSellerName: "",
   sellerCompanyId: null,
   brokerId: null,
   brokerSignatureRequired: false,
@@ -292,6 +301,7 @@ export default function ContractFormPage({ editId, viewId }) {
   const searchParams = useSearchParams();
   const enquiryId = searchParams ? searchParams.get("enquiryId") : null;
   const activeCompany = useSelector(selectActiveCompany);
+  const activeCompanyId = useSelector(selectActiveCompanyId);
   const { masters, loading: mastersLoading } = useSalesMasters();
   const isEdit = !!editId;
   const isView = !!viewId && !editId;
@@ -316,6 +326,9 @@ export default function ContractFormPage({ editId, viewId }) {
   const [availableSellerBanks, setAvailableSellerBanks] = useState([]);
   const [loadingSellerBanks, setLoadingSellerBanks] = useState(false);
   const resolvedSellerCompanyRef = useRef(null);
+  const previewRequestSeqRef = useRef(0);
+  const loadedEnquiryRef = useRef(null);
+  const hydratedEnquiryKeyRef = useRef(null);
 
   const handleBackToContracts = () => {
     router.push("/sales-contracts");
@@ -466,7 +479,7 @@ export default function ContractFormPage({ editId, viewId }) {
           enquiryId: c.enquiryId || null,
           // financialYear is now a plain string from the server
           financialYear: c.financialYear || getCurrentFinancialYear(),
-          contractNumber: c.contractNumber || "",
+          contractNumber: (c.contractNumber || "").toUpperCase(),
           businessReference:
             c.businessTransaction?.businessReference ||
             c.businessReference ||
@@ -476,6 +489,8 @@ export default function ContractFormPage({ editId, viewId }) {
           buyerId: c.buyerId || "",
           buyer: c.buyer || null,
           sellerId: c.sellerId || null,
+          sellerName: c.seller?.entityName || c.seller?.name || "",
+          initialSellerName: c.seller?.entityName || c.seller?.name || "",
           sellerCompanyId: c.seller?.linkedCompanyId ?? null,
           brokerId: c.brokerId || null,
           brokerSignatureRequired: Boolean(c.brokerSignatureRequired),
@@ -556,16 +571,46 @@ export default function ContractFormPage({ editId, viewId }) {
     };
   }, [contractId, isView]);
 
+  const effectiveCompanyId = useMemo(() => {
+    const rawId = activeCompany?.id ?? activeCompanyId;
+    if (rawId === undefined || rawId === null || rawId === "") return null;
+    const parsed = Number(rawId);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [activeCompany, activeCompanyId]);
+
+  const resolvedSellerName = useMemo(() => {
+    if (form.sellerName) return form.sellerName;
+    if (!form.sellerId) return "";
+    const sid = Number(form.sellerId);
+    const localMatch =
+      (masters.sellers || []).find((s) => Number(s.id) === sid) ||
+      (masters.partners || []).find((p) => Number(p.id) === sid);
+    return localMatch?.entityName || localMatch?.name || "";
+  }, [form.sellerName, form.sellerId, masters.sellers, masters.partners]);
+
+  const isContractNumberLocked = useMemo(
+    () =>
+      isContractNumberLockedForEdit({
+        isEdit,
+        enquiryId: form.enquiryId,
+        sellerName: form.initialSellerName || resolvedSellerName,
+      }),
+    [isEdit, form.enquiryId, form.initialSellerName, resolvedSellerName],
+  );
+
+  const linkedEnquiryId = enquiryId || form.enquiryId || null;
+
   /**
    * Fetch the next auto-generated contract number from the backend.
    * Only triggered for enquiry-linked creation when seller, buyer, and FY are selected.
-   * Prefix = <BuyerInitial><SellerCode> — so both buyer and seller are needed.
-   * On edit/view — the contract number is already known and must not change.
+   * Direct Sales Contract creation (without an enquiry) remains manual.
+   * On edit/view — the existing contract number is preserved and never regenerated.
    */
   const fetchContractNumberPreview = useCallback(
-    async (sellerId, buyerId, financialYear) => {
+    async (sellerId, buyerId, financialYear, targetEnquiryId, companyId) => {
+      const reqId = ++previewRequestSeqRef.current;
       if (
-        !enquiryId ||
+        !targetEnquiryId ||
         !sellerId ||
         !buyerId ||
         !financialYear ||
@@ -574,6 +619,7 @@ export default function ContractFormPage({ editId, viewId }) {
       ) {
         setContractNumberPreview(undefined);
         setIsAutoNumber(false);
+        setIsLoadingContractNumber(false);
         return;
       }
       setIsLoadingContractNumber(true);
@@ -582,45 +628,63 @@ export default function ContractFormPage({ editId, viewId }) {
           sellerId,
           buyerId,
           financialYear,
+          companyId,
         );
-        const contractNo = res.data?.contractNo;
+        if (reqId !== previewRequestSeqRef.current) return;
+        const contractNo = res.data?.contractNo
+          ? String(res.data.contractNo).trim().toUpperCase()
+          : null;
         if (contractNo) {
-          // Auto-number seller
+          // Auto-number seller: switch field to Auto mode and display generated preview
           setContractNumberPreview(contractNo);
           setIsAutoNumber(true);
           // Clear any manually typed contract number
-          setForm((f) => ({ ...f, contractNumber: "" }));
+          setForm((f) =>
+            f.contractNumber ? { ...f, contractNumber: "" } : f,
+          );
+          setErrors((prev) => {
+            if (!prev.contractNumber) return prev;
+            const next = { ...prev };
+            delete next.contractNumber;
+            return next;
+          });
         } else {
           // Regular seller — manual entry
           setContractNumberPreview(undefined);
           setIsAutoNumber(false);
         }
       } catch (err) {
+        if (reqId !== previewRequestSeqRef.current) return;
         // Silently fail — user can still type manually
         setContractNumberPreview(undefined);
         setIsAutoNumber(false);
       } finally {
-        setIsLoadingContractNumber(false);
+        if (reqId === previewRequestSeqRef.current) {
+          setIsLoadingContractNumber(false);
+        }
       }
     },
-    [enquiryId, isEdit, isView],
+    [isEdit, isView],
   );
 
   // Preview numbers only for contracts created from a linked enquiry.
   useEffect(() => {
-    if (enquiryId && !isEdit && !isView) {
+    if (!isEdit && !isView) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchContractNumberPreview(
         form.sellerId,
         form.buyerId,
         form.financialYear,
+        linkedEnquiryId,
+        effectiveCompanyId,
       );
     }
   }, [
-    enquiryId,
+    linkedEnquiryId,
     form.sellerId,
     form.buyerId,
     form.financialYear,
+    effectiveCompanyId,
     isEdit,
     isView,
     fetchContractNumberPreview,
@@ -629,6 +693,7 @@ export default function ContractFormPage({ editId, viewId }) {
   // Auto-fill from Enquiry (Create mode only)
   useEffect(() => {
     if (!enquiryId || isEdit || isView || mastersLoading) return;
+    if (hydratedEnquiryKeyRef.current === enquiryId) return;
     let active = true;
 
     const fillFromEnquiry = async () => {
@@ -646,53 +711,19 @@ export default function ContractFormPage({ editId, viewId }) {
               ? routeDetails
               : eq.transportDetails,
         };
+        loadedEnquiryRef.current = enquiryWithRoutes;
 
-        // Resolve the seller using enquiry data first, then the active workspace.
-        let matchedSellerId = null;
-        let matchedSellerCompanyId = null;
-        const sellerId = eq.sellerId || eq.seller?.id;
-        const sellers = masters.sellers || [];
-        if (sellerId) {
-          matchedSellerId = Number(sellerId);
-          matchedSellerCompanyId =
-            eq.seller?.linkedCompanyId ??
-            sellers.find((s) => Number(s.id) === Number(sellerId))
-              ?.linkedCompanyId ??
-            null;
-        } else {
-          const sellerNames = [
-            eq.sellerCompany,
-            eq.company?.legalName,
-            eq.company?.name,
-            activeCompany?.legalName,
-            activeCompany?.name,
-          ]
-            .filter(Boolean)
-            .map((name) => name.trim().toLowerCase());
-          const foundSeller =
-            sellerNames
-              .map((name) =>
-                sellers.find(
-                  (seller) => seller.entityName?.trim().toLowerCase() === name,
-                ),
-              )
-              .find(Boolean) ||
-            sellerNames
-              .map((name) =>
-                sellers.find((seller) => {
-                  const entityName = seller.entityName?.trim().toLowerCase();
-                  return (
-                    entityName &&
-                    (entityName.startsWith(name) || name.startsWith(entityName))
-                  );
-                }),
-              )
-              .find(Boolean);
-          if (foundSeller) {
-            matchedSellerId = foundSeller.id;
-            matchedSellerCompanyId = foundSeller.linkedCompanyId ?? null;
-          }
-        }
+        // Resolve the seller from the enquiry (supporting EXPORTER and SELLER roles).
+        const resolvedSeller = resolveSellerFromEnquiry(
+          enquiryWithRoutes,
+          masters.sellers,
+          masters.partners,
+          activeCompany,
+          activeCompanyId,
+        );
+        const matchedSellerId = resolvedSeller.sellerId;
+        const matchedSellerName = resolvedSeller.sellerName;
+        const matchedSellerCompanyId = resolvedSeller.sellerCompanyId;
 
         const matchedBrokerId = eq.brokerId || eq.broker?.id || null;
 
@@ -856,9 +887,11 @@ export default function ContractFormPage({ editId, viewId }) {
               eq.partner?.id ||
               f.buyerId,
             buyer: eq.buyer || eq.partner || f.buyer,
-            sellerId: matchedSellerId || f.sellerId,
-            sellerCompanyId:
-              matchedSellerId
+            sellerId: f.sellerId || matchedSellerId,
+            sellerName: f.sellerId ? f.sellerName : matchedSellerName,
+            sellerCompanyId: f.sellerId
+              ? f.sellerCompanyId
+              : matchedSellerId
                 ? (matchedSellerCompanyId ?? f.sellerCompanyId ?? null)
                 : f.sellerCompanyId,
             brokerId: matchedBrokerId || f.brokerId,
@@ -926,6 +959,7 @@ export default function ContractFormPage({ editId, viewId }) {
         console.error("Failed to prefill contract from Enquiry", err);
       } finally {
         if (active) {
+          hydratedEnquiryKeyRef.current = enquiryId;
           setHydratedEnquiryId(enquiryId);
         }
       }
@@ -935,7 +969,51 @@ export default function ContractFormPage({ editId, viewId }) {
     return () => {
       active = false;
     };
-  }, [enquiryId, isEdit, isView, masters, mastersLoading, activeCompany]);
+  }, [enquiryId, isEdit, isView, masters, mastersLoading, activeCompany, activeCompanyId]);
+
+  // Backfill Seller if activeCompany hydrates after initial Enquiry load
+  useEffect(() => {
+    if (
+      !enquiryId ||
+      isEdit ||
+      isView ||
+      mastersLoading ||
+      !loadedEnquiryRef.current ||
+      form.sellerId
+    ) {
+      return;
+    }
+    const resolvedSeller = resolveSellerFromEnquiry(
+      loadedEnquiryRef.current,
+      masters.sellers,
+      masters.partners,
+      activeCompany,
+      activeCompanyId,
+    );
+    if (resolvedSeller.sellerId) {
+      setForm((f) =>
+        f.sellerId
+          ? f
+          : {
+              ...f,
+              sellerId: resolvedSeller.sellerId,
+              sellerName: resolvedSeller.sellerName,
+              sellerCompanyId:
+                resolvedSeller.sellerCompanyId ?? f.sellerCompanyId ?? null,
+            },
+      );
+    }
+  }, [
+    enquiryId,
+    isEdit,
+    isView,
+    mastersLoading,
+    masters.sellers,
+    masters.partners,
+    activeCompany,
+    activeCompanyId,
+    form.sellerId,
+  ]);
 
   const effectiveSellerCompanyId = useMemo(() => {
     if (form.sellerCompanyId != null) return form.sellerCompanyId;
@@ -964,8 +1042,15 @@ export default function ContractFormPage({ editId, viewId }) {
       .then((res) => {
         if (!active) return;
         const linkedCompanyId = res.data?.linkedCompanyId ?? null;
+        const entityName = res.data?.entityName || res.data?.name || "";
         setForm((f) =>
-          Number(f.sellerId) === sellerId ? { ...f, sellerCompanyId: linkedCompanyId } : f,
+          Number(f.sellerId) === sellerId
+            ? {
+                ...f,
+                sellerCompanyId: linkedCompanyId,
+                sellerName: f.sellerName || entityName,
+              }
+            : f,
         );
       })
       .catch(() => {});
@@ -1040,8 +1125,8 @@ export default function ContractFormPage({ editId, viewId }) {
     const payload = {
       enquiryId: form.enquiryId || null,
       financialYear: form.financialYear,
-      ...(!isAutoNumber && form.contractNumber?.trim()
-        ? { contractNumber: form.contractNumber.trim() }
+      ...(!(isAutoNumber || isContractNumberLocked) && form.contractNumber?.trim()
+        ? { contractNumber: form.contractNumber.trim().toUpperCase() }
         : {}),
       contractDate: form.contractDate,
       contractType: form.contractType || "Export",
@@ -1249,7 +1334,8 @@ export default function ContractFormPage({ editId, viewId }) {
     loadingContract ||
     mastersLoading ||
     saving ||
-    isTotalMismatched;
+    isTotalMismatched ||
+    isLoadingContractNumber;
   const numberOfShipments = Math.max(1, parseInt(form.numShipments, 10) || 1);
   const isScheduleReady =
     (!contractId || hydratedContractId === contractId) &&
@@ -1283,8 +1369,8 @@ export default function ContractFormPage({ editId, viewId }) {
                       : "New Sales Contract"}
                 </h1>
                 {form.contractNumber && (
-                  <span className="font-mono text-xs font-semibold text-[#007aff] bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100">
-                    {form.contractNumber}
+                  <span className="font-mono text-xs font-semibold text-[#007aff] bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-100 uppercase">
+                    {String(form.contractNumber).toUpperCase()}
                   </span>
                 )}
                 {form.businessReference && (
@@ -1368,6 +1454,8 @@ export default function ContractFormPage({ editId, viewId }) {
           errors={errors}
           masters={masters}
           isView={isView}
+          isAutoNumber={isAutoNumber}
+          isContractNumberLocked={isContractNumberLocked}
           contractNumberPreview={
             isAutoNumber ? contractNumberPreview : undefined
           }

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { salesContractApi, mastersApi } from "../services/salesContractApi";
+import { mergeSellerOptions } from "../utils/contractNumberUtils";
 import { currencies } from "@/constants/currenciesData";
 import { getAllCountryOptions } from "@/lib/countryUtils";
 
@@ -134,17 +135,25 @@ export function useSalesMasters({ includeBrokers = true, includePartners = true 
         const roles = rolesRes.data?.data || [];
         const buyerRole = roles.find(r => r.name?.toLowerCase() === "buyer") ||
                           roles.find(r => r.name?.toLowerCase() === "importer");
-        const sellerRole = roles.find(r => r.name?.toLowerCase() === "seller") ||
-                           roles.find(r => r.name?.toLowerCase() === "exporter");
+        const exactSellerRole = roles.find(r => r.name?.toLowerCase() === "seller");
+        const exporterRole = roles.find(r => r.name?.toLowerCase() === "exporter");
+        const sellerRole = exporterRole || exactSellerRole;
         const supplierRole = roles.find(r => r.name?.toLowerCase() === "supplier");
         const brokerRole = roles.find(r => r.name?.toLowerCase() === "broker" || r.name?.toLowerCase().includes("broker") || r.name?.toLowerCase() === "agent");
 
         const domesticBrokerRole = roles.find((r) => r.name?.toLowerCase() === "domestic broker");
         const internationalBrokerRole = roles.find((r) => r.name?.toLowerCase() === "international broker");
 
-        const [buyersRes, sellersRes, suppliersRes, brokersRes, partnersRes, purchaseSuppliersRes] = await Promise.all([
+        const [buyersRes, sellersRes, allowedSellersRes, suppliersRes, brokersRes, partnersRes, purchaseSuppliersRes] = await Promise.all([
           buyerRole ? mastersApi.getPartnersOptions({ partnerRoleId: buyerRole.id, limit: 50, page: 1, isActive: true }) : Promise.resolve({ data: [] }),
-          sellerRole ? mastersApi.getPartnersOptions({ partnerRoleId: sellerRole.id, limit: 1000, isActive: true }) : Promise.resolve({ data: [] }),
+          (exactSellerRole || exporterRole)
+            ? mastersApi.getPartnersOptions({ roleName: "seller,exporter", limit: 50, isActive: true })
+            : Promise.resolve({ data: [] }),
+          mastersApi.getPartnersOptions({
+            allowedPrefixes: "agricom,ace trade link,ragini commodities",
+            limit: 50,
+            isActive: true,
+          }).catch(() => ({ data: [] })),
           supplierRole ? mastersApi.getPartnersOptions({ partnerRoleId: supplierRole.id, limit: 1000, isActive: true }) : Promise.resolve({ data: [] }),
           includeBrokers && brokerRole ? mastersApi.getPartnersOptions({ partnerRoleId: brokerRole.id, limit: 1000, isActive: true }) : Promise.resolve({ data: [] }),
           includePartners
@@ -157,6 +166,10 @@ export function useSalesMasters({ includeBrokers = true, includePartners = true 
         const finalCountries = fetchedCountries.length > 0 ? fetchedCountries : defaultCountries;
 
         const extractData = (res) => (Array.isArray(res.data) ? res.data : (res.data?.data || []));
+        const mergedSellers = mergeSellerOptions(
+          extractData(sellersRes),
+          extractData(allowedSellersRes),
+        );
 
         setMasters({
           currencies: finalCurrencies,
@@ -165,11 +178,12 @@ export function useSalesMasters({ includeBrokers = true, includePartners = true 
           tradeDocuments: td.data.data || [],
           buyerRoleId: buyerRole?.id,
           sellerRoleId: sellerRole?.id,
+          exporterRoleId: exporterRole?.id,
           brokerRoleId: brokerRole?.id,
           domesticBrokerRoleId: domesticBrokerRole?.id,
           internationalBrokerRoleId: internationalBrokerRole?.id,
           buyers: extractData(buyersRes),
-          sellers: extractData(sellersRes),
+          sellers: mergedSellers,
           suppliers: extractData(suppliersRes),
           brokers: extractData(brokersRes),
           partners: extractData(partnersRes),

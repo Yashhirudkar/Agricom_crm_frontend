@@ -5,7 +5,17 @@ import { getDynamicFinancialYears } from "../utils/dateUtils";
 
 const CONTRACT_TYPES = ["Export", "Import", "MTT"];
 
-export default function HeaderSection({ form, setForm, errors, isView, contractNumberPreview, isLoadingContractNumber, onContractDateChange }) {
+export default function HeaderSection({
+  form,
+  setForm,
+  errors,
+  isView,
+  isAutoNumber: isAutoNumberProp,
+  isContractNumberLocked = false,
+  contractNumberPreview,
+  isLoadingContractNumber,
+  onContractDateChange,
+}) {
   const inp = "w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#007aff]/20 focus:border-[#007aff] bg-white transition-all";
   const lbl = "block text-[11px] font-semibold text-gray-600 mb-1.5";
   const err = "text-[10px] text-red-500 mt-1";
@@ -13,8 +23,13 @@ export default function HeaderSection({ form, setForm, errors, isView, contractN
   // Generate dynamic financial years (Prev, Current, Next) + existing historical value if present
   const fyOptions = getDynamicFinancialYears(form.financialYear || null);
 
-  // Determine if auto-number mode is active
-  const isAutoNumber = contractNumberPreview !== undefined;
+  // Determine if auto-number or locked read-only mode is active
+  const isAutoNumber =
+    isAutoNumberProp !== undefined
+      ? Boolean(isAutoNumberProp)
+      : contractNumberPreview !== undefined;
+  const isLockedContractNumber =
+    (isAutoNumber || Boolean(isContractNumberLocked)) && !isView;
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
@@ -53,7 +68,7 @@ export default function HeaderSection({ form, setForm, errors, isView, contractN
         <div>
           <label className={lbl}>
             Contract No. <span className="text-red-500">*</span>
-            {isAutoNumber && !isView && (
+            {isLockedContractNumber && (
               <span className="ml-1.5 inline-flex items-center gap-0.5 text-[9px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-md px-1.5 py-0.5">
                 <Wand2 className="h-2.5 w-2.5" />
                 Auto
@@ -61,8 +76,8 @@ export default function HeaderSection({ form, setForm, errors, isView, contractN
             )}
           </label>
 
-          {isAutoNumber && !isView ? (
-            /* Auto-generated mode */
+          {isLockedContractNumber ? (
+            /* Auto-generated or locked read-only mode */
             <div className={`${inp} relative flex items-center gap-2 bg-gradient-to-r from-indigo-50/60 to-blue-50/40 border-indigo-200 cursor-not-allowed`}>
               <Lock className="h-3 w-3 text-indigo-400 flex-shrink-0" />
               {isLoadingContractNumber ? (
@@ -70,10 +85,12 @@ export default function HeaderSection({ form, setForm, errors, isView, contractN
                   <Loader2 className="h-3 w-3 animate-spin" />
                   Generating...
                 </span>
-              ) : contractNumberPreview ? (
-                <span className="font-bold text-indigo-700 tracking-wide">{contractNumberPreview}</span>
+              ) : isAutoNumber && contractNumberPreview ? (
+                <span className="font-bold text-indigo-700 tracking-wide uppercase">{String(contractNumberPreview).toUpperCase()}</span>
+              ) : isContractNumberLocked && form.contractNumber ? (
+                <span className="font-bold text-indigo-700 tracking-wide uppercase">{String(form.contractNumber).toUpperCase()}</span>
               ) : (
-                <span className="text-gray-400 italic">Select Seller &amp; Buyer above</span>
+                <span className="text-gray-400 italic">Select Seller &amp; Buyer</span>
               )}
             </div>
           ) : (
@@ -81,10 +98,10 @@ export default function HeaderSection({ form, setForm, errors, isView, contractN
             <input
               type="text"
               value={form.contractNumber || ""}
-              onChange={e => setForm(f => ({ ...f, contractNumber: e.target.value }))}
+              onChange={e => setForm(f => ({ ...f, contractNumber: e.target.value.toUpperCase() }))}
               disabled={isView}
               placeholder="Enter Contract No."
-              className={`${inp} ${errors.contractNumber ? "border-red-300" : ""}`}
+              className={`${inp} uppercase ${errors.contractNumber ? "border-red-300" : ""}`}
             />
           )}
           {errors.contractNumber && <p className={err}>{errors.contractNumber}</p>}

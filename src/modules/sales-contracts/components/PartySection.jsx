@@ -50,12 +50,17 @@ export default function PartySection({ form, setForm, errors, masters = {}, isVi
               selectedPartner?.linkedCompanyId !== undefined
                 ? selectedPartner.linkedCompanyId
                 : null;
+            const nextSellerName =
+              selectedPartner?.entityName || selectedPartner?.name || "";
             setForm((f) => {
               const sellerChanged =
                 Number(f.sellerId || 0) !== Number(nextSellerId || 0);
               return {
                 ...f,
                 sellerId: nextSellerId,
+                sellerName: nextSellerId
+                  ? nextSellerName || (sellerChanged ? "" : f.sellerName || "")
+                  : "",
                 sellerCompanyId: sellerChanged
                   ? nextLinkedCompanyId
                   : (nextLinkedCompanyId ?? f.sellerCompanyId ?? null),

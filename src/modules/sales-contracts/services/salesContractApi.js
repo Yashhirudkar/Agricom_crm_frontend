@@ -9,9 +9,14 @@ export const salesContractApi = {
     axiosClient.patch(`/sales-contracts/${id}/status`, { status }),
   remove: (id) => axiosClient.delete(`/sales-contracts/${id}`),
 
-  getNextContractNumber: (sellerId, buyerId, financialYear) =>
+  getNextContractNumber: (sellerId, buyerId, financialYear, companyId) =>
     axiosClient.get("/sales-contracts/next-number", {
-      params: { sellerId, buyerId, financialYear },
+      params: {
+        sellerId,
+        buyerId,
+        financialYear,
+        ...(companyId ? { companyId } : {}),
+      },
     }),
 
   getDocuments: (id) => axiosClient.get(`/sales-contracts/${id}/documents`),
