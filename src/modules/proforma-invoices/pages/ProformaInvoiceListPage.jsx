@@ -53,9 +53,27 @@ function formatMoney(val, currency = "USD") {
 
 export default function ProformaInvoiceListPage() {
   const router = useRouter();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, hasAnyPermission } = usePermissions();
 
-  const canView = hasPermission("export_invoice:view");
+  const canView =
+    hasPermission("export_invoice:view") ||
+    hasAnyPermission([
+      "sales-contract:view",
+      "sales-contract:read",
+      "sales-contract:create",
+      "sales-contract:update",
+      "sales-contract:delete",
+      "sales_contract:view",
+      "sales_contract:read",
+      "sales_contract:create",
+      "sales_contract:update",
+      "sales_contract:delete",
+      "sales_contracts:view",
+      "sales_contracts:read",
+      "sales_contracts:create",
+      "sales_contracts:update",
+      "sales_contracts:delete",
+    ]);
   const canEdit = hasPermission("export_invoice:edit");
   const canCreate = hasPermission("export_invoice:create");
   const canDelete = hasPermission("export_invoice:delete");
