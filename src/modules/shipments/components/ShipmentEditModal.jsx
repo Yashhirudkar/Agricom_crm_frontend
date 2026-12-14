@@ -66,6 +66,8 @@ export default function ShipmentEditModal({ shipment, isOpen, onClose, onSaveSuc
 
   if (!isOpen || !shipment) return null;
 
+  const isLockedByInvoice = Boolean(shipment?.isLockedByInvoice);
+  const lockedInvoiceNo = shipment?.lockedByInvoiceNumber || "";
   const isFreightRequired = isFreightRequiredForShipment(shipment);
   const isFreightAllocated = isFreightAllocatedForShipment(shipment);
 
@@ -75,6 +77,10 @@ export default function ShipmentEditModal({ shipment, isOpen, onClose, onSaveSuc
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (isLockedByInvoice) {
+      toast.error("Shipment is locked because a Commercial Invoice has already been generated.");
+      return;
+    }
 
     // Validations
     const errs = {};
@@ -137,7 +143,14 @@ export default function ShipmentEditModal({ shipment, isOpen, onClose, onSaveSuc
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/60">
           <div>
-            <h3 className="text-sm font-bold text-gray-900">Edit Shipment Operational Details</h3>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-gray-900">Edit Shipment Operational Details</h3>
+              {isLockedByInvoice && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-50 text-rose-700 border border-rose-200">
+                  Locked by Invoice {lockedInvoiceNo || ""}
+                </span>
+              )}
+            </div>
             <p className="text-[10px] text-gray-400 font-mono mt-0.5">{shipment.shipmentReference}</p>
             <BusinessReference
               reference={shipment.businessReference || shipment.businessTransaction?.businessReference}
@@ -386,11 +399,16 @@ export default function ShipmentEditModal({ shipment, isOpen, onClose, onSaveSuc
             </button>
             <button
               type="submit"
-              disabled={isSaving}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#007aff] hover:bg-blue-600 rounded-xl flex items-center gap-1.5 shadow-sm shadow-blue-500/10 transition-all cursor-pointer disabled:opacity-50"
+              disabled={isSaving || isLockedByInvoice}
+              title={
+                isLockedByInvoice
+                  ? "Shipment is locked because a Commercial Invoice has already been generated."
+                  : "Save Changes"
+              }
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#007aff] hover:bg-blue-600 rounded-xl flex items-center gap-1.5 shadow-sm shadow-blue-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-              Save Changes
+              {isLockedByInvoice ? "Locked by Invoice" : "Save Changes"}
             </button>
           </div>
         </form>

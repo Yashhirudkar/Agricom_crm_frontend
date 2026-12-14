@@ -2,6 +2,9 @@
 import React from "react";
 import {
   Package,
+  Truck,
+  Train,
+  Ship,
   Calendar,
   CheckCircle,
   Clock,
@@ -16,6 +19,13 @@ import {
 import { usePermissions } from "@/hooks/usePermissions";
 import CompletedBadge from "@/components/badges/CompletedBadge";
 import { formatEnquiryFreight } from "@/utils/freightFormatters";
+import {
+  formatQuoteEquipment,
+  formatRoutePath,
+  getTransportModeDisplayLabel,
+  getTransportUnitLabel,
+  resolveLogisticsTransportMode,
+} from "../utils/transportMode";
 
 export default function SingleShipmentWorkspace({
   shipment,
@@ -33,6 +43,13 @@ export default function SingleShipmentWorkspace({
   const canOverrideFreight = canEditCompleted("freight_allocation");
 
   if (!shipment) return null;
+
+  const resolvedTransportMode = resolveLogisticsTransportMode({
+    logisticsTransportMode: details?.logistics?.transportMode,
+    salesContract: details?.salesContract || shipment?.salesContract,
+    shipment,
+    enquiry: details?.enquiry,
+  });
 
   const sQuotes = shipment.quotes || [];
   const shipmentSelectedFreightId =
@@ -87,7 +104,15 @@ export default function SingleShipmentWorkspace({
         <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-50 via-blue-50/30 to-indigo-50/20 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-sm shadow-sm shadow-blue-500/20 shrink-0">
-              <Package className="h-5 w-5" />
+              {resolvedTransportMode === "Rail" ? (
+                <Train className="h-5 w-5" />
+              ) : resolvedTransportMode === "Sea" ? (
+                <Ship className="h-5 w-5" />
+              ) : resolvedTransportMode === "Road" ? (
+                <Truck className="h-5 w-5" />
+              ) : (
+                <Package className="h-5 w-5" />
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -96,6 +121,16 @@ export default function SingleShipmentWorkspace({
                 </span>
                 <span className="px-3 py-1 rounded-lg text-sm font-black font-mono tracking-wider bg-blue-600 text-white shadow-2xs">
                   {shipment.shipmentReference || `REF-${String(shipment.id).padStart(5, "0")}`}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
+                  {resolvedTransportMode === "Rail" ? (
+                    <Train className="h-3 w-3" />
+                  ) : resolvedTransportMode === "Sea" ? (
+                    <Ship className="h-3 w-3" />
+                  ) : (
+                    <Truck className="h-3 w-3" />
+                  )}
+                  {getTransportModeDisplayLabel(resolvedTransportMode)}
                 </span>
                 {shipment.status && (
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
@@ -126,7 +161,7 @@ export default function SingleShipmentWorkspace({
                     <span>•</span>
                     <span>
                       {shipment.noOfContainers}{" "}
-                      {shipment.noOfContainers === 1 ? "Container" : "Containers"}
+                      {getTransportUnitLabel(resolvedTransportMode, shipment.noOfContainers)}
                     </span>
                   </>
                 )}
@@ -253,6 +288,14 @@ export default function SingleShipmentWorkspace({
                         </span>
                       </>
                     )}
+                    {formatRoutePath(prefQuote.routePath) && (
+                      <>
+                        <span>•</span>
+                        <span className="font-semibold text-purple-900">
+                          {formatRoutePath(prefQuote.routePath)}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -353,10 +396,26 @@ export default function SingleShipmentWorkspace({
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5">
+                                  <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5 flex-wrap">
                                     <span className="font-mono text-slate-700">{q.quoteNumber}</span>
                                     <span>•</span>
                                     <span>v{q.version}</span>
+                                    {formatQuoteEquipment(q, resolvedTransportMode) && (
+                                      <>
+                                        <span>•</span>
+                                        <span className="text-indigo-700 font-bold">
+                                          {formatQuoteEquipment(q, resolvedTransportMode)}
+                                        </span>
+                                      </>
+                                    )}
+                                    {formatRoutePath(q.routePath) && (
+                                      <>
+                                        <span>•</span>
+                                        <span className="text-slate-700 font-semibold">
+                                          {formatRoutePath(q.routePath)}
+                                        </span>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
                               </div>

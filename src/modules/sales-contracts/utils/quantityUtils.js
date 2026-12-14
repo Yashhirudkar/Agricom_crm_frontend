@@ -167,8 +167,8 @@ export function generateQuantityDescription({
   // 4. Rail Freight / Wagon
   if (mode === "RAIL") {
     if (uCount > 0 && unitQty > 0) {
-      const wagonLabel = uCount === 1 ? "WAGON" : "WAGONS";
-      return `${uCount} ${wagonLabel} OF ${unitQtyStr} MT EACH, TOTAL ABOUT ${totalStr} MT +/- ${tolStr}`;
+      const truckLabel = uCount === 1 ? "TRUCK" : "TRUCKS";
+      return `${uCount} ${truckLabel} OF ${unitQtyStr} MT EACH, TOTAL ABOUT ${totalStr} MT +/- ${tolStr}`;
     }
     return `TOTAL ABOUT ${totalStr} MT +/- ${tolStr}`;
   }

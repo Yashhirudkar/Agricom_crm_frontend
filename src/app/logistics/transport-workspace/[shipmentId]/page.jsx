@@ -112,6 +112,7 @@ function ShipmentTransportWorkspaceContent() {
       isOpen
       onClose={handleClose}
       enquiry={enquiry}
+      isReadOnly={Boolean(workspace?.isLockedByInvoice || shipment?.isLockedByInvoice)}
       targetShipmentId={shipmentId}
       fromSource={urlFrom}
       shipment={shipment}

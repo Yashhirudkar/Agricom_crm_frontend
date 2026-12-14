@@ -11,6 +11,8 @@ import {
   Paperclip,
   CheckCircle,
   Truck,
+  Train,
+  Ship,
   Loader2,
   AlertTriangle,
   Sparkles,
@@ -52,6 +54,14 @@ import { isFreightRequiredForShipment } from "@/modules/shipments/utils/freightR
 import { shipmentsApi } from "@/modules/shipments/services/shipmentsApi";
 import { usePermissions } from "@/hooks/usePermissions";
 import CompletedBadge from "@/components/badges/CompletedBadge";
+import {
+  formatQuoteEquipment,
+  formatRoutePath,
+  getTransportModeDisplayLabel,
+  getTransportUnitLabel,
+  normalizeTransportMode,
+  resolveLogisticsTransportMode,
+} from "../utils/transportMode";
 
 const STATUS_STEPS = [
   "Pending",
@@ -80,7 +90,7 @@ export default function TransportDrawer({
   isOpen,
   onClose,
   enquiry,
-  isReadOnly = false,
+  isReadOnly: propReadOnly = false,
   targetShipmentId = null,
   targetShipmentRef = null,
   fromSource = null,
@@ -99,6 +109,13 @@ export default function TransportDrawer({
   const [details, setDetails] = useState(null);
   const [loading, setLoading] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+
+  const isLockedByInvoice = Boolean(
+    details?.isLockedByInvoice || shipment?.isLockedByInvoice,
+  );
+  const lockedInvoiceNo =
+    details?.lockedByInvoiceNumber || shipment?.lockedByInvoiceNumber || "";
+  const isReadOnly = Boolean(propReadOnly || isLockedByInvoice);
 
   // Quote modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -535,14 +552,25 @@ export default function TransportDrawer({
       setDetails(res.data);
 
       const log = res.data?.logistics;
+      const resolvedMode = resolveLogisticsTransportMode({
+        logisticsTransportMode: log?.transportMode,
+        salesContract:
+          res.data?.salesContract ||
+          shipment?.salesContract ||
+          enquiry?.salesContract,
+        shipment,
+        enquiry: res.data?.enquiry || enquiry,
+      });
       if (log) {
         setEstDispatch(log.estimatedDispatchDate || "");
         setEstArrival(log.estimatedArrivalDate || "");
         setActDispatch(log.actualDispatchDate || "");
         setActArrival(log.actualArrivalDate || "");
         setRemarks(log.remarks || "");
-        setTransportMode(log.transportMode || "Road");
+        setTransportMode(resolvedMode);
         setLogisticsStatus(log.status || "Pending");
+      } else {
+        setTransportMode(resolvedMode);
       }
     } catch (err) {
       const errorMsg =
@@ -963,7 +991,13 @@ export default function TransportDrawer({
         <div className="px-6 py-4 bg-white text-slate-900 border-b border-slate-200 flex items-center justify-between shadow-sm shrink-0">
           <div className="flex items-center gap-4">
             <div className="h-10 w-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-extrabold text-sm shadow-md shadow-blue-600/30">
-              <Truck className="h-5 w-5" />
+              {normalizeTransportMode(transportMode) === "Rail" ? (
+                <Train className="h-5 w-5" />
+              ) : normalizeTransportMode(transportMode) === "Sea" ? (
+                <Ship className="h-5 w-5" />
+              ) : (
+                <Truck className="h-5 w-5" />
+              )}
             </div>
             <div>
               <div className="flex items-center gap-3 flex-wrap">
@@ -999,10 +1033,23 @@ export default function TransportDrawer({
                   </span>
                 )}
                 {isReadOnly && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-blue-100 text-blue-800 border border-blue-200 flex items-center gap-1">
-                    <Eye className="h-3 w-3" /> View Only
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border flex items-center gap-1 ${isLockedByInvoice ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-blue-100 text-blue-800 border-blue-200"}`}>
+                    <Eye className="h-3 w-3" />{" "}
+                    {isLockedByInvoice
+                      ? `Locked by Invoice ${lockedInvoiceNo || ""}`.trim()
+                      : "View Only"}
                   </span>
                 )}
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1">
+                  {normalizeTransportMode(transportMode) === "Rail" ? (
+                    <Train className="h-3 w-3" />
+                  ) : normalizeTransportMode(transportMode) === "Sea" ? (
+                    <Ship className="h-3 w-3" />
+                  ) : (
+                    <Truck className="h-3 w-3" />
+                  )}
+                  {getTransportModeDisplayLabel(transportMode)}
+                </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5 flex items-center gap-2">
                 {enquiry?.enquiryNo && (
@@ -1136,7 +1183,13 @@ export default function TransportDrawer({
                         <div className="ml-auto flex shrink-0 items-center gap-2">
                           <div className="w-28 relative">
                             <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                              <Truck className="h-3 w-3" />
+                              {normalizeTransportMode(transportMode) === "Rail" ? (
+                                <Train className="h-3 w-3" />
+                              ) : normalizeTransportMode(transportMode) === "Sea" ? (
+                                <Ship className="h-3 w-3" />
+                              ) : (
+                                <Truck className="h-3 w-3" />
+                              )}
                             </div>
                             <select
                               value={transportMode}
@@ -1145,7 +1198,7 @@ export default function TransportDrawer({
                             >
                               <option value="Road">Road</option>
                               <option value="Sea">Sea</option>
-                              <option value="Rail">Rail</option>
+                              <option value="Rail">Rail (Wagon)</option>
                               <option value="Air">Air</option>
                             </select>
                           </div>
@@ -1252,7 +1305,7 @@ export default function TransportDrawer({
 
                                   {s.noOfContainers > 0 && (
                                     <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                      {s.noOfContainers} {s.noOfContainers === 1 ? "Container" : "Containers"}
+                                      {s.noOfContainers} {getTransportUnitLabel(transportMode, s.noOfContainers)}
                                     </span>
                                   )}
 
@@ -1337,6 +1390,14 @@ export default function TransportDrawer({
                                               </span>
                                             </>
                                           )}
+                                          {formatRoutePath(prefQuote.routePath) && (
+                                            <>
+                                              <span>•</span>
+                                              <span className="font-semibold text-purple-900">
+                                                {formatRoutePath(prefQuote.routePath)}
+                                              </span>
+                                            </>
+                                          )}
                                         </div>
                                       </div>
                                     </div>
@@ -1410,10 +1471,26 @@ export default function TransportDrawer({
                                                           </span>
                                                         )}
                                                       </div>
-                                                      <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5">
+                                                      <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5 flex-wrap">
                                                         <span className="font-mono text-slate-700">{q.quoteNumber}</span>
                                                         <span>•</span>
                                                         <span>v{q.version}</span>
+                                                        {formatQuoteEquipment(q, transportMode) && (
+                                                          <>
+                                                            <span>•</span>
+                                                            <span className="text-indigo-700 font-bold">
+                                                              {formatQuoteEquipment(q, transportMode)}
+                                                            </span>
+                                                          </>
+                                                        )}
+                                                        {formatRoutePath(q.routePath) && (
+                                                          <>
+                                                            <span>•</span>
+                                                            <span className="text-slate-700 font-semibold">
+                                                              {formatRoutePath(q.routePath)}
+                                                            </span>
+                                                          </>
+                                                        )}
                                                       </div>
                                                     </div>
                                                   </div>
@@ -1728,10 +1805,26 @@ export default function TransportDrawer({
                                                           </span>
                                                         )}
                                                       </div>
-                                                      <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5">
+                                                      <div className="text-[9px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5 flex-wrap">
                                                         <span className="font-mono text-slate-700">{q.quoteNumber}</span>
                                                         <span>•</span>
                                                         <span>v{q.version}</span>
+                                                        {formatQuoteEquipment(q, transportMode) && (
+                                                          <>
+                                                            <span>•</span>
+                                                            <span className="text-indigo-700 font-bold">
+                                                              {formatQuoteEquipment(q, transportMode)}
+                                                            </span>
+                                                          </>
+                                                        )}
+                                                        {formatRoutePath(q.routePath) && (
+                                                          <>
+                                                            <span>•</span>
+                                                            <span className="text-slate-700 font-semibold">
+                                                              {formatRoutePath(q.routePath)}
+                                                            </span>
+                                                          </>
+                                                        )}
                                                       </div>
                                                     </div>
                                                   </div>
@@ -1857,7 +1950,17 @@ export default function TransportDrawer({
           quote={selectedQuote}
           selectedRoute={selectedRoute}
           lastQuote={quotes && quotes.length > 0 ? quotes[0] : null}
-          transportMode={transportMode}
+          transportMode={resolveLogisticsTransportMode({
+            logisticsTransportMode: transportMode,
+            salesContract:
+              details?.salesContract ||
+              targetShipmentForQuote?.salesContract ||
+              shipment?.salesContract ||
+              enquiry?.salesContract,
+            shipment: targetShipmentForQuote || shipment,
+            enquiry: details?.enquiry || enquiry,
+            quote: selectedQuote,
+          })}
           mode={displayMode}
           onOpenCreatePartner={handleOpenCreatePartner}
           onOpenAddContact={handleOpenAddContact}

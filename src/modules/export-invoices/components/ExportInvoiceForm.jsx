@@ -1101,7 +1101,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                           handleItemChange(index, "marksAndNos", e.target.value)
                         }
                         className="w-full px-2 py-1 text-xs rounded border border-gray-200 focus:border-blue-500 font-mono resize-y"
-                        placeholder={isMultiShipment ? "Enter marking (optional)" : "Marks & Nos / Truck No."}
+                        placeholder={
+                          isMultiShipment
+                            ? "Enter marking (optional)"
+                            : "Marks & Nos / Truck No."
+                        }
                       />
                     </td>
                     {!isMultiShipment && (
@@ -1232,6 +1236,32 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                  </span>
                  <span className="text-[10px] text-gray-400">Displays below Goods Table on Export Invoice</span>
                </div>
+               {/RAIL|WAGON/i.test(`${formData.carriageBy || ""} ${initialData?.metadata?.shipmentMode || ""}`) &&
+                 (Array.isArray(initialData?.wagonDetails)
+                   ? initialData.wagonDetails
+                   : Array.isArray(initialData?.metadata?.wagonDetails)
+                     ? initialData.metadata.wagonDetails
+                     : []
+                 ).length > 0 && (
+                 <div className="flex flex-wrap items-center gap-2">
+                   {(Array.isArray(initialData?.wagonDetails)
+                     ? initialData.wagonDetails
+                     : initialData.metadata.wagonDetails
+                   ).map((w, wIdx) => (
+                     <span
+                       key={`${w.wagonNumber || w.wagonNo}-${wIdx}`}
+                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-800 font-medium"
+                     >
+                       <strong className="font-mono">{w.wagonNo}</strong>
+                       {w.wagonNumber && w.wagonNumber !== w.wagonNo ? (
+                         <span className="font-mono text-indigo-700">• {w.wagonNumber}</span>
+                       ) : null}
+                       {w.wagonName ? <span>({w.wagonName})</span> : null}
+                       {w.wagonType ? <span className="text-[10px] text-indigo-600">[{w.wagonType}]</span> : null}
+                     </span>
+                   ))}
+                 </div>
+               )}
                <div className="flex flex-wrap items-center gap-2">
                  {formData.truckNumbers?.map((truck, idx) => (
                    <span key={idx} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white border border-gray-300 text-gray-800 shadow-2xs">

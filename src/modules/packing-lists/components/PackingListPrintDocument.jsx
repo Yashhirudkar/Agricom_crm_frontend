@@ -68,6 +68,9 @@ export default function PackingListPrintDocument({
   const isShipMovement = /SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(
     `${packingList.carriageBy || ""} ${packingList.metadata?.shipmentMode || ""}`
   );
+  const isRailMovement = /RAIL|WAGON/i.test(
+    `${packingList.carriageBy || ""} ${packingList.metadata?.shipmentMode || ""}`
+  );
   const combinedVesselVoyage =
     packingList.metadata?.vesselVoyageName ||
     packingList.vesselVoyageName ||
@@ -514,7 +517,9 @@ export default function PackingListPrintDocument({
               {/* Row B: TRUCK NO | Place of Loading */}
               <div className="col-span-5 px-1.5 py-0.5 border-r border-b border-black min-h-[28px]">
                 <div className="text-[10px] uppercase text-black">
-                  {isShipMovement ? "VESSEL / VOYAGE NO:" : "TRUCK NO:"}
+                  {isShipMovement
+                    ? "VESSEL / VOYAGE NO:"
+                    : "TRUCK NO:"}
                 </div>
                 <div className="uppercase text-black">
                   {isShipMovement
@@ -710,7 +715,10 @@ export default function PackingListPrintDocument({
                     </div>
                     {idx === 0 && (
                       <div className="mt-4 space-y-3">
-                        {(isShipMovement ? vesselVoyageText : trucksStr) && (
+                        {(isShipMovement ? vesselVoyageText : trucksStr) &&
+                          !(isShipMovement
+                            ? /VESSEL\s*\/\s*VOYAGE\s*NO:|VESSEL:|VOYAGE:/i.test(String(item.marksAndNos || ""))
+                            : /(?:TRUCK|WAGON)\s*NO:/i.test(String(item.marksAndNos || ""))) && (
                           <div>
                             <div className="font-bold uppercase">
                               {isShipMovement

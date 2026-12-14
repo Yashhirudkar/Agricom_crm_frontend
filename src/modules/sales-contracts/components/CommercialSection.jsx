@@ -885,10 +885,10 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
         </div>
 
         {/* ── Common Commercial Terms ────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1.5 border-t border-gray-100">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1.5 border-t border-gray-100">
 
           {/* Shipment Type */}
-          <div>
+          <div className="sm:col-span-3">
             <label className={lbl}>
               Shipment Type / Incoterms <span className="text-red-500">*</span>
             </label>
@@ -928,38 +928,135 @@ export default function CommercialSection({ form, setForm, errors, masters, isVi
             {errors.shipmentTypeId && <p className={err}>{errors.shipmentTypeId}</p>}
           </div>
 
-          {/* Payment Terms */}
-          <div>
-            <label className={lbl}>
-              Payment Terms <span className="text-red-500">*</span>
-            </label>
-            <div className="relative">
-              <select
-                id="paymentTermId"
-                value={form.paymentTermId || ""}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    paymentTermId: e.target.value ? Number(e.target.value) : "",
-                  }))
-                }
-                disabled={isView}
-                className={`${inp} appearance-none pr-8 ${errors.paymentTermId ? "border-red-300" : ""}`}
-              >
-                <option value="">Select Payment Terms</option>
-                {masters.paymentTerms.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400" />
+          {/* Payment Terms + Advance (%) */}
+          <div className="sm:col-span-6">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
+              <div className="sm:col-span-8">
+                <label className={lbl}>
+                  Payment Terms <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <select
+                    id="paymentTermId"
+                    value={form.paymentTermId || ""}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        paymentTermId: e.target.value ? Number(e.target.value) : "",
+                      }))
+                    }
+                    disabled={isView}
+                    className={`${inp} appearance-none pr-8 ${errors.paymentTermId ? "border-red-300" : ""}`}
+                  >
+                    <option value="">Select Payment Terms</option>
+                    {masters.paymentTerms.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-gray-400" />
+                </div>
+                {errors.paymentTermId && <p className={err}>{errors.paymentTermId}</p>}
+                <div className="mt-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.generateProformaInvoice)}
+                      disabled={isView}
+                      onChange={(e) =>
+                        setForm((f) => ({
+                          ...f,
+                          generateProformaInvoice: e.target.checked,
+                        }))
+                      }
+                      className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Generate Proforma Invoice (PI)</span>
+                  </label>
+                  {errors.generateProformaInvoice && (
+                    <p className={err}>{errors.generateProformaInvoice}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="sm:col-span-4">
+                <label htmlFor="advancePercentage" className={lbl}>
+                  Advance (%)
+                </label>
+                <input
+                  id="advancePercentage"
+                  type="text"
+                  inputMode="decimal"
+                  disabled={isView}
+                  placeholder="0 - 100"
+                  value={
+                    form.advancePercentage === null ||
+                    form.advancePercentage === undefined
+                      ? ""
+                      : String(form.advancePercentage)
+                  }
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === "") {
+                      setForm((f) => ({ ...f, advancePercentage: "" }));
+                      return;
+                    }
+                    if (!/^\d*(\.\d{0,2})?$/.test(raw)) return;
+                    const num = Number(raw);
+                    if (num > 100) return;
+                    setForm((f) => ({ ...f, advancePercentage: raw }));
+                  }}
+                  onBlur={() => {
+                    const val = form.advancePercentage;
+                    if (val === "" || val === null || val === undefined) return;
+                    const num = Number(val);
+                    if (!Number.isFinite(num)) return;
+                    const normalized = Math.max(
+                      0,
+                      Math.min(100, Math.round(num * 100) / 100),
+                    );
+                    setForm((f) => ({
+                      ...f,
+                      advancePercentage: String(normalized),
+                    }));
+                  }}
+                  className={`${inp} ${errors.advancePercentage ? "border-red-300" : ""}`}
+                />
+                {errors.advancePercentage && (
+                  <p className={err}>{errors.advancePercentage}</p>
+                )}
+                {form.advancePercentage !== "" &&
+                  form.advancePercentage !== null &&
+                  form.advancePercentage !== undefined &&
+                  Number.isFinite(Number(form.advancePercentage)) && (
+                    <div className="mt-2 text-xs text-gray-600 font-medium select-none">
+                      Balance (%):{" "}
+                      <span className="font-semibold text-gray-800">
+                        {(() => {
+                          const bal =
+                            Math.round(
+                              Math.max(
+                                0,
+                                100 -
+                                  Math.max(
+                                    0,
+                                    Math.min(100, Number(form.advancePercentage)),
+                                  ),
+                              ) * 100,
+                            ) / 100;
+                          return Number.isInteger(bal) ? String(bal) : String(bal);
+                        })()}
+                        %
+                      </span>
+                    </div>
+                  )}
+              </div>
             </div>
-            {errors.paymentTermId && <p className={err}>{errors.paymentTermId}</p>}
           </div>
 
           {/* Currency */}
-          <div>
+          <div className="sm:col-span-3">
             <label className={lbl}>
               Currency <span className="text-red-500">*</span>
             </label>

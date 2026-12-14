@@ -46,7 +46,9 @@ const resolveBackendUrl = (url) => {
 export default function ExportInvoicePrintDocument({
   invoice,
   id = "export-invoice-print-area",
+  documentType = "EXPORT",
 }) {
+  const isProforma = documentType === "PROFORMA";
   const [stampFailed, setStampFailed] = React.useState(false);
   const [signatureFailed, setSignatureFailed] = React.useState(false);
 
@@ -64,6 +66,10 @@ export default function ExportInvoicePrintDocument({
     : [];
   const isShipMovement =
     /SEA|SHIP|VESSEL|OCEAN|BULK|CONTAINER/i.test(
+      `${invoice.carriageBy || ""} ${invoice.metadata?.shipmentMode || ""}`,
+    );
+  const isRailMovement =
+    /RAIL|WAGON/i.test(
       `${invoice.carriageBy || ""} ${invoice.metadata?.shipmentMode || ""}`,
     );
   const combinedVesselVoyage =
@@ -450,7 +456,7 @@ export default function ExportInvoicePrintDocument({
       {/* TOP TITLE OUTSIDE THE BORDER BOX (EXACT LIKE PAPER)       */}
       {/* ========================================================= */}
       <div className="text-center font-bold text-[14px] tracking-wide uppercase text-black mt-7 mb-3">
-        INVOICE
+        {isProforma ? "PROFORMA INVOICE" : "INVOICE"}
       </div>
 
       {/* Main Outer Box */}
@@ -481,8 +487,8 @@ export default function ExportInvoicePrintDocument({
             <div className="grid grid-cols-12 border-b border-black min-h-[34px]">
               <div className="col-span-7 px-1.5 py-0.5 flex flex-col justify-between">
                 <div className="flex justify-between text-[10px] text-black">
-                  <span>Invoice No.</span>
-                  <span className="pr-2">Invoice Date</span>
+                  <span>{isProforma ? "PI No." : "Invoice No."}</span>
+                  <span className="pr-2">{isProforma ? "PI Date" : "Invoice Date"}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-black font-normal">
                   <span>{invoice.invoiceNumber || "—"}</span>
@@ -593,18 +599,22 @@ export default function ExportInvoicePrintDocument({
               {/* Row B: TRUCK NO | Place of Loading */}
               <div className="col-span-5 px-1.5 py-0.5 border-r border-b border-black min-h-[28px]">
                 <div className="text-[10px] uppercase text-black">
-                  {isShipMovement ? "VESSEL / VOYAGE NO:" : "TRUCK NO:"}
+                  {isShipMovement
+                    ? "VESSEL / VOYAGE NO:"
+                    : "TRUCK NO:"}
                 </div>
                 <div className="uppercase text-black">
-                  {isShipMovement
-                    ? vesselVoyageText
-                    : (invoice.headerTruckNo || trucks.join(" / ") || "")}
+                  {isProforma
+                    ? ""
+                    : isShipMovement
+                      ? vesselVoyageText
+                      : (invoice.headerTruckNo || trucks.join(" / ") || "")}
                 </div>
               </div>
               <div className="col-span-7 px-1.5 py-0.5 border-b border-black min-h-[28px]">
                 <div className="text-[10px] text-black">Place of Loading:</div>
                 <div className="uppercase text-black">
-                  {invoice.placeOfLoading || "—"}
+                  {isProforma ? "" : (invoice.placeOfLoading || "—")}
                 </div>
               </div>
 
@@ -612,7 +622,7 @@ export default function ExportInvoicePrintDocument({
               <div className="col-span-5 px-1.5 py-0.5 border-r border-black min-h-[28px]">
                 <div className="text-[10px] text-black">Place of Unloading</div>
                 <div className="uppercase text-black">
-                  {invoice.placeOfUnloading || "—"}
+                  {isProforma ? "" : (invoice.placeOfUnloading || "—")}
                 </div>
               </div>
               <div className="col-span-7 px-1.5 py-0.5 min-h-[28px]">
@@ -784,13 +794,18 @@ export default function ExportInvoicePrintDocument({
                 <tr key={item.id || idx} className="text-[11px]">
                   {/* Col 1: Marks & Nos and transport identifiers above bank details */}
                   <td className="px-1.5 pt-2 pb-1 align-top whitespace-pre-line leading-[1.25]">
-                    <div>{item.marksAndNos || (isCombinedGroupInvoice ? "" : "BIG BAGS")}</div>
-                    {idx === 0 && (
+                    <div>{item.marksAndNos || (isProforma || isCombinedGroupInvoice ? "" : "BIG BAGS")}</div>
+                    {!isProforma && idx === 0 && (
                       <div className="mt-4 space-y-3">
-                        {(isShipMovement ? vesselVoyageText : trucksStr) && (
+                        {(isShipMovement ? vesselVoyageText : trucksStr) &&
+                          !(isShipMovement
+                            ? /VESSEL\s*\/\s*VOYAGE\s*NO:|VESSEL:|VOYAGE:/i.test(String(item.marksAndNos || ""))
+                            : /(?:TRUCK|WAGON)\s*NO:/i.test(String(item.marksAndNos || ""))) && (
                           <div>
                             <div className="font-bold uppercase">
-                              {isShipMovement ? "VESSEL / VOYAGE NO:" : "TRUCK NO:"}
+                              {isShipMovement
+                                ? "VESSEL / VOYAGE NO:"
+                                : "TRUCK NO:"}
                             </div>
                             <div className="uppercase">
                               {isShipMovement ? vesselVoyageText : trucksStr}
@@ -971,7 +986,6 @@ export default function ExportInvoicePrintDocument({
               <div className="text-[11px] uppercase text-black">
                 {certificationText}
               </div>
-
             </div>
 
             {/* Stamp & Signature Overlay Area (Blend Mode) */}

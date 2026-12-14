@@ -80,6 +80,14 @@ const companyContextSlice = createSlice({
       .addMatcher(
         (action) => action.type === "auth/fetchCurrentUser/fulfilled" || action.type === "auth/login/fulfilled",
         (state, action) => {
+          if (action.type === "auth/login/fulfilled") {
+            state.activeCompanyId = null;
+            state.activeCompany = null;
+            if (typeof window !== "undefined") {
+              localStorage.removeItem("activeCompanyId");
+            }
+          }
+
           const user = action.payload.user || action.payload;
           if (user?.company) {
             if (action.type === "auth/login/fulfilled" || !state.activeCompanyId) {

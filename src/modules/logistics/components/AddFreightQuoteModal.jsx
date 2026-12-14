@@ -9,6 +9,7 @@ import {
   Building2,
   Calendar,
   Truck,
+  Train,
   Ship,
   FileText,
   Calculator,
@@ -37,6 +38,12 @@ import {
   canonicalCapacityKey,
   normalizeAndDeduplicateCapacities,
 } from "../utils/truckCapacity";
+import {
+  getTransportModeDisplayLabel,
+  getTransportUnitLabel,
+  normalizeRoutePathList,
+  normalizeTransportMode,
+} from "../utils/transportMode";
 
 const ROAD_TRUCK_CAPACITIES = [...DEFAULT_TRUCK_CAPACITIES];
 
@@ -93,6 +100,14 @@ export default function AddFreightQuoteModal({
   purchaseContractId = null,
 }) {
   useEscapeKey(onClose, isOpen);
+
+  const canonicalTransportMode = useMemo(() => {
+    if (quote?.wagonType || quote?.wagonCapacity) return "Rail";
+    if (quote?.truckType || quote?.truckCapacity) return "Road";
+    if (Array.isArray(quote?.containerRates) && quote.containerRates.length > 0) return "Sea";
+    return normalizeTransportMode(transportMode) || "Road";
+  }, [transportMode, quote]);
+  const canonicalModeNorm = canonicalTransportMode.toLowerCase();
 
   const { canEditCompleted } = usePermissions();
   const canOverrideFreight = canEditCompleted("freight_allocation");
@@ -366,7 +381,7 @@ export default function AddFreightQuoteModal({
 
   const [isAddChargeModalOpen, setIsAddChargeModalOpen] = useState(false);
   const [newChargeName, setNewChargeName] = useState("");
-  const [newChargeMode, setNewChargeMode] = useState(transportMode || "Road");
+  const [newChargeMode, setNewChargeMode] = useState(canonicalTransportMode || "Road");
   const [newChargeLoading, setNewChargeLoading] = useState(false);
   const [newChargeError, setNewChargeError] = useState("");
   const [targetChargeIndex, setTargetChargeIndex] = useState(null);
@@ -374,21 +389,21 @@ export default function AddFreightQuoteModal({
   const fetchChargeMaster = async () => {
     try {
       const res = await axiosClient.get("/logistics/charge-master", {
-        params: { mode: transportMode || "Road" },
+        params: { mode: canonicalTransportMode || "Road" },
       });
       const list = res.data?.data || res.data || [];
       if (Array.isArray(list) && list.length > 0) {
         setChargeMasterList(list);
       } else {
-        setChargeMasterList(getDefaultChargeList(transportMode));
+        setChargeMasterList(getDefaultChargeList(canonicalTransportMode));
       }
     } catch (err) {
-      setChargeMasterList(getDefaultChargeList(transportMode));
+      setChargeMasterList(getDefaultChargeList(canonicalTransportMode));
     }
   };
 
   const getDefaultChargeList = (modeStr) => {
-    const modeNorm = (modeStr || "").toLowerCase();
+    const modeNorm = (normalizeTransportMode(modeStr) || modeStr || "").toLowerCase();
     let names = [];
     if (modeNorm === "sea") {
       names = ["Ocean Freight", "THC (Terminal Handling Charges)", "Documentation Charges", "ISPS Charges", "Seal Charges", "Detention Charges", "Demurrage Charges"];
@@ -400,7 +415,7 @@ export default function AddFreightQuoteModal({
     return names.map((name, idx) => ({ id: idx + 1, chargeName: name, mode: modeStr || "Road" }));
   };
 
-  useEffect(() => { if (isOpen) fetchChargeMaster(); }, [isOpen, transportMode]);
+  useEffect(() => { if (isOpen) fetchChargeMaster(); }, [isOpen, canonicalTransportMode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -414,7 +429,7 @@ export default function AddFreightQuoteModal({
         remarks: c.remarks || "",
       })));
     } else if (quote && quote.freightAmount && Number(quote.freightAmount) > 0) {
-      const defaultName = (transportMode || "").toLowerCase() === "sea" ? "Ocean Freight" : "Basic Freight";
+      const defaultName = canonicalModeNorm === "sea" ? "Ocean Freight" : "Basic Freight";
       setCharges([{
         id: Date.now(), chargeMasterId: null, chargeName: defaultName,
         amount: String(quote.freightAmount),
@@ -424,7 +439,7 @@ export default function AddFreightQuoteModal({
     } else {
       setCharges([]);
     }
-  }, [quote, isOpen, transportMode]);
+  }, [quote, isOpen, canonicalModeNorm]);
 
   const handleAddContainerRate = () => {
     setContainerRates(prev => [...prev, { id: Date.now() + Math.random(), containerType: "", containerSize: "", charges: [] }]);
@@ -477,7 +492,7 @@ export default function AddFreightQuoteModal({
     if (field === "chargeName" && value === "__ADD_NEW_CHARGE_TYPE__") {
       setTargetChargeIndex({ rateIndex, chargeIndex });
       setNewChargeName("");
-      setNewChargeMode(transportMode || "Road");
+      setNewChargeMode(canonicalTransportMode || "Road");
       setNewChargeError("");
       setIsAddChargeModalOpen(true);
       return;
@@ -566,7 +581,7 @@ export default function AddFreightQuoteModal({
     if (field === "chargeName" && value === "__ADD_NEW_CHARGE_TYPE__") {
       setTargetChargeIndex(index);
       setNewChargeName("");
-      setNewChargeMode(transportMode || "Road");
+      setNewChargeMode(canonicalTransportMode || "Road");
       setNewChargeError("");
       setIsAddChargeModalOpen(true);
       return;
@@ -623,7 +638,7 @@ export default function AddFreightQuoteModal({
     try {
       const res = await axiosClient.post("/logistics/charge-master", {
         chargeName: newChargeName.trim(),
-        mode: newChargeMode || transportMode || "Road",
+        mode: newChargeMode || canonicalTransportMode || "Road",
       });
       const created = res.data?.data || res.data;
       const createdName = created?.chargeName || newChargeName.trim();
@@ -660,6 +675,10 @@ export default function AddFreightQuoteModal({
   const [newPaymentTermLoading, setNewPaymentTermLoading] = useState(false);
   const [newPaymentTermError, setNewPaymentTermError] = useState("");
   const [remarks, setRemarks] = useState("");
+  const [routePath, setRoutePath] = useState([]);
+  const [isAddingRouteStop, setIsAddingRouteStop] = useState(false);
+  const [routeStopInput, setRouteStopInput] = useState("");
+  const routeStopInputRef = useRef(null);
 
   const [pol, setPol] = useState("");
   const [pod, setPod] = useState("");
@@ -846,7 +865,7 @@ export default function AddFreightQuoteModal({
   };
 
   useEffect(() => {
-    const modeNorm = (transportMode || "").toLowerCase();
+    const modeNorm = canonicalModeNorm;
     if (quote) {
       setSellerId(quote.sellerId || "");
       setContactPerson(quote.contactPerson || quote.seller?.contacts?.[0]?.name || "");
@@ -891,6 +910,9 @@ export default function AddFreightQuoteModal({
       setPaymentTerms(quote.paymentTerms || quote.paymentTerm?.name || "");
       setPaymentTermId(quote.paymentTermId || quote.paymentTerm?.id || null);
       setRemarks(quote.remarks || "");
+      setRoutePath(normalizeRoutePathList(quote.routePath));
+      setIsAddingRouteStop(false);
+      setRouteStopInput("");
 
       setPol(quote.pol || ""); setPod(quote.pod || "");
       setEtd(quote.etd ? quote.etd.split("T")[0] : ""); setEta(quote.eta ? quote.eta.split("T")[0] : "");
@@ -904,10 +926,11 @@ export default function AddFreightQuoteModal({
       setTruckType(""); setTruckCapacity(""); setWagonType(""); setWagonCapacity("");
       setFreightAmount(""); setCurrency(mode === "International" || mode === "Export" || mode === "Merchant Export" ? "USD" : "INR");
       setTransitDays(""); setValidityDate(""); setQuoteDate(new Date().toISOString().split("T")[0]); setPaymentTerms(""); setPaymentTermId(null); setPaymentTermInputSearch(""); setRemarks("");
+      setRoutePath([]); setIsAddingRouteStop(false); setRouteStopInput("");
       setPol(""); setPod(""); setEtd(""); setEta(""); setFreeDays(0); setCutoffDate(""); setVessel(""); setVoyage("");
     }
     setError("");
-  }, [quote, lastQuote, mode, transportMode, isOpen]);
+  }, [quote, lastQuote, mode, canonicalModeNorm, isOpen]);
 
   // Automatically calculate Estimated ETA based on Estimated ETD + Transit Days
   useEffect(() => {
@@ -998,6 +1021,37 @@ export default function AddFreightQuoteModal({
   const handleContactPersonChange = (e) => { setIsManualEditLocked(true); setContactPerson(e.target.value); };
   const handleContactNumberChange = (e) => { setIsManualEditLocked(true); setContactNumber(e.target.value); };
 
+  const handleOpenAddRouteStop = () => {
+    if (isReadOnly) return;
+    setIsAddingRouteStop(true);
+    setTimeout(() => {
+      routeStopInputRef.current?.focus();
+    }, 0);
+  };
+
+  const commitRouteStop = (rawVal, keepOpen = false) => {
+    const cleaned = String(rawVal ?? "")
+      .replace(/→/g, "")
+      .trim()
+      .toUpperCase();
+    if (cleaned) {
+      setRoutePath((prev) => [...prev, cleaned]);
+    }
+    setRouteStopInput("");
+    if (keepOpen) {
+      setTimeout(() => {
+        routeStopInputRef.current?.focus();
+      }, 0);
+    } else {
+      setIsAddingRouteStop(false);
+    }
+  };
+
+  const handleRemoveRouteStop = (indexToRemove) => {
+    if (isReadOnly) return;
+    setRoutePath((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
   const validatePhone = (phone) => {
     if (!phone) return true;
     return /^[0-9+\s\-()]{6,25}$/.test(phone.trim());
@@ -1006,7 +1060,7 @@ export default function AddFreightQuoteModal({
   const handleSave = async (e) => {
     e.preventDefault();
     if (isReadOnly) return;
-    const modeNorm = (transportMode || "").toLowerCase();
+    const modeNorm = canonicalModeNorm;
 
     const parsedSellerId = sellerId ? parseInt(String(sellerId), 10) : NaN;
     if (!sellerId || !Number.isInteger(parsedSellerId) || parsedSellerId <= 0) { setError("Please select a transport partner."); return; }
@@ -1050,6 +1104,14 @@ export default function AddFreightQuoteModal({
 
     setLoading(true);
     try {
+      const pendingStop =
+        isAddingRouteStop && routeStopInput
+          ? routeStopInput.replace(/→/g, "").trim().toUpperCase()
+          : "";
+      const finalRoutePath = pendingStop
+        ? [...routePath, pendingStop]
+        : [...routePath];
+
       const payload = {
         quoteDate, sellerId: parsedSellerId, freightAmount: calculatedGrandTotal,
         charges: charges.map((c, idx) => ({
@@ -1093,6 +1155,9 @@ export default function AddFreightQuoteModal({
           ...(shippingLine && { shippingLine: shippingLine.trim() }),
         }),
         ...(modeNorm === "rail" && { wagonType: wagonType.trim(), wagonCapacity: wagonCapacity.trim(), vehicleType: wagonType.trim() }),
+        ...((modeNorm === "rail" || finalRoutePath.length > 0) && {
+          routePath: finalRoutePath,
+        }),
 
         ...((mode === "International" || mode === "Export" || mode === "Merchant Export") && {
           ...(pol && { pol: pol.trim() }), ...(pod && { pod: pod.trim() }), ...(etd && { etd }), ...(eta && { eta }),
@@ -1160,7 +1225,7 @@ export default function AddFreightQuoteModal({
                 ) : null}
               </h3>
               <p className="text-sm text-slate-500 font-medium mt-0.5">
-                Mode: <span className="text-indigo-600 font-semibold">{mode}</span> ({transportMode} Logistics)
+                Mode: <span className="text-indigo-600 font-semibold">{mode}</span> ({getTransportModeDisplayLabel(canonicalTransportMode)})
               </p>
             </div>
           </div>
@@ -1200,7 +1265,7 @@ export default function AddFreightQuoteModal({
                     SHIP
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-slate-900 text-sm">
                         {targetShipment.shipmentReference || `Shipment #${targetShipment.shipmentNo || targetShipment.id}`}
                       </span>
@@ -1209,11 +1274,34 @@ export default function AddFreightQuoteModal({
                           {targetShipment.quantity} MT
                         </span>
                       )}
+                      {targetShipment.noOfContainers > 0 && (
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                          {targetShipment.noOfContainers} {getTransportUnitLabel(canonicalTransportMode, targetShipment.noOfContainers)}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-white text-indigo-700 border border-indigo-200">
+                        {canonicalModeNorm === "rail" ? (
+                          <Train className="h-3 w-3" />
+                        ) : canonicalModeNorm === "sea" ? (
+                          <Ship className="h-3 w-3" />
+                        ) : (
+                          <Truck className="h-3 w-3" />
+                        )}
+                        {getTransportModeDisplayLabel(canonicalTransportMode)}
+                      </span>
                     </div>
-                    <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1.5 font-medium">
-                      <span>{targetShipment.origin || "Origin"}</span>
+                    <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1.5 font-medium uppercase">
+                      <span>
+                        {(targetShipment.origin && targetShipment.origin !== "—"
+                          ? targetShipment.origin
+                          : selectedRoute?.origin || "Origin")}
+                      </span>
                       <span className="text-blue-500 font-bold">➔</span>
-                      <span>{targetShipment.destination || "Destination"}</span>
+                      <span>
+                        {(targetShipment.destination && targetShipment.destination !== "—"
+                          ? targetShipment.destination
+                          : selectedRoute?.destination || "Destination")}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -1234,18 +1322,18 @@ export default function AddFreightQuoteModal({
                   </h4>
                   <div className="flex items-center gap-4 text-slate-800">
                     <div>
-                      <span className="text-xs text-slate-500 block">Origin</span>
-                      <span className="font-semibold text-sm flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-slate-400" /> {selectedRoute.origin || "—"}
+                      <span className="text-xs text-slate-500 block uppercase">Origin</span>
+                      <span className="font-semibold text-sm flex items-center gap-1 uppercase">
+                        <MapPin className="h-3.5 w-3.5 text-slate-400" /> {(selectedRoute.origin || "—").toUpperCase()}
                       </span>
                     </div>
                     <div className="text-slate-300 px-2">
                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                     </div>
                     <div>
-                      <span className="text-xs text-slate-500 block">Destination</span>
-                      <span className="font-semibold text-sm flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5 text-indigo-400" /> {selectedRoute.destination || "—"}
+                      <span className="text-xs text-slate-500 block uppercase">Destination</span>
+                      <span className="font-semibold text-sm flex items-center gap-1 uppercase">
+                        <MapPin className="h-3.5 w-3.5 text-indigo-400" /> {(selectedRoute.destination || "—").toUpperCase()}
                       </span>
                     </div>
                   </div>
@@ -1352,7 +1440,7 @@ export default function AddFreightQuoteModal({
                   />
                 </div>
 
-                {(transportMode || "").toLowerCase() === "sea" && (
+                {canonicalModeNorm === "sea" && (
                   <div>
                     <label className="block text-sm font-semibold text-slate-700 mb-2">
                       Shipping Line
@@ -1372,13 +1460,21 @@ export default function AddFreightQuoteModal({
 
             {/* Section 2: Equipment (Road/Rail) */}
             {(() => {
-              const modeNorm = (transportMode || "").toLowerCase();
+              const modeNorm = canonicalModeNorm;
               if (modeNorm === "sea") return null;
 
               return (
                 <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
                   <h4 className="text-sm font-semibold text-slate-800 pb-2 border-b border-slate-100 flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-slate-400" /> 2. Vehicle & Equipment Specifications
+                    {modeNorm === "rail" ? (
+                      <>
+                        <Train className="h-4 w-4 text-slate-400" /> 2. Wagon Specifications
+                      </>
+                    ) : (
+                      <>
+                        <Truck className="h-4 w-4 text-slate-400" /> 2. Vehicle & Equipment Specifications
+                      </>
+                    )}
                   </h4>
 
                   {modeNorm === "road" && (
@@ -1414,7 +1510,7 @@ export default function AddFreightQuoteModal({
             })()}
 
             {/* Sea: Container Rates */}
-            {(transportMode || "").toLowerCase() === "sea" && (
+            {canonicalModeNorm === "sea" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-2">
                   <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
@@ -1558,7 +1654,7 @@ export default function AddFreightQuoteModal({
             )}
 
             {/* Section 3: Dynamic Freight Charges (Road/Rail) */}
-            {(transportMode || "").toLowerCase() !== "sea" && (
+            {canonicalModeNorm !== "sea" && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                   <h4 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
@@ -1797,6 +1893,150 @@ export default function AddFreightQuoteModal({
               </div>
             )}
 
+            {/* Route Path (Rail/Wagon) */}
+            {(canonicalModeNorm === "rail" || routePath.length > 0) && (
+              <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <Map className="h-4 w-4 text-slate-400" />
+                    <label className="text-sm font-semibold text-slate-800">
+                      Route Path
+                    </label>
+                  </div>
+                  <span className="text-xs text-slate-400 font-medium">
+                    Example: KZ → RU → BY → PL
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 min-h-[40px] px-3 py-2 border border-slate-200 rounded-lg bg-slate-50/60">
+                  {routePath.map((stop, idx) => (
+                    <React.Fragment key={`${stop}-${idx}`}>
+                      {idx > 0 && (
+                        <span
+                          className="text-slate-400 font-bold text-xs select-none"
+                          aria-hidden="true"
+                        >
+                          →
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold uppercase shadow-2xs">
+                        <span>{stop}</span>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRouteStop(idx)}
+                            className="text-indigo-400 hover:text-rose-600 transition-colors cursor-pointer"
+                            title={`Remove ${stop}`}
+                            aria-label={`Remove ${stop}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </span>
+                    </React.Fragment>
+                  ))}
+
+                  {!isReadOnly && isAddingRouteStop && (
+                    <>
+                      {routePath.length > 0 && (
+                        <span
+                          className="text-slate-400 font-bold text-xs select-none"
+                          aria-hidden="true"
+                        >
+                          →
+                        </span>
+                      )}
+                      <div className="inline-flex items-center gap-1">
+                        <input
+                          ref={routeStopInputRef}
+                          type="text"
+                          value={routeStopInput}
+                          onChange={(e) =>
+                            setRouteStopInput(
+                              e.target.value.replace(/→/g, "").toUpperCase(),
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              if (routeStopInput.trim()) {
+                                commitRouteStop(routeStopInput, true);
+                              } else {
+                                setIsAddingRouteStop(false);
+                              }
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setRouteStopInput("");
+                              setIsAddingRouteStop(false);
+                            }
+                          }}
+                          onBlur={() => {
+                            if (routeStopInput.trim()) {
+                              commitRouteStop(routeStopInput, false);
+                            } else {
+                              setIsAddingRouteStop(false);
+                            }
+                          }}
+                          placeholder={routePath.length === 0 ? "e.g. KZ" : "Add stop..."}
+                          maxLength={60}
+                          className="w-28 sm:w-32 px-2.5 py-1 border border-indigo-300 rounded-lg text-xs font-medium uppercase text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-2xs"
+                        />
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            commitRouteStop(routeStopInput, false);
+                          }}
+                          className="p-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-colors cursor-pointer"
+                          title="Confirm stop"
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {!isReadOnly && !isAddingRouteStop && (
+                    <>
+                      {routePath.length > 0 && (
+                        <span
+                          className="text-slate-400 font-bold text-xs select-none"
+                          aria-hidden="true"
+                        >
+                          →
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleOpenAddRouteStop}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-indigo-300 bg-white hover:bg-indigo-50 text-xs font-semibold text-indigo-600 transition-colors cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Add Stop
+                      </button>
+                    </>
+                  )}
+
+                  {routePath.length === 0 && !isAddingRouteStop && (
+                    <span className="text-xs text-slate-400 ml-1">
+                      {isReadOnly
+                        ? "No route path specified."
+                        : "Example: KZ → RU → BY → PL"}
+                    </span>
+                  )}
+                </div>
+
+                {routePath.length > 0 && (
+                  <p className="text-xs text-slate-600 font-medium truncate">
+                    <span className="text-slate-400 mr-1.5">Path:</span>
+                    <span className="font-semibold text-slate-800 uppercase">
+                      {routePath.join(" → ")}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Remarks */}
             <div className="space-y-2">
               <label className="block text-sm font-semibold text-slate-700">Special Terms / Remarks</label>
@@ -1945,7 +2185,7 @@ export default function AddFreightQuoteModal({
                 <select value={newChargeMode} onChange={(e) => setNewChargeMode(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white">
                   <option value="Road">Road</option>
                   <option value="Sea">Sea</option>
-                  <option value="Rail">Rail</option>
+                  <option value="Rail">Rail Logistics (Wagon)</option>
                 </select>
               </div>
               <div className="flex items-center justify-end gap-3 pt-4">

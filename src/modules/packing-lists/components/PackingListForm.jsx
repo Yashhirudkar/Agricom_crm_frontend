@@ -208,6 +208,16 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
   const [showPreview, setShowPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [newTruckInput, setNewTruckInput] = useState("");
+  const isLockedByInvoice = Boolean(isEdit && initialData?.isLockedByInvoice);
+  const lockedInvoiceNo = initialData?.lockedByInvoiceNumber || "";
+  const isRailMode = /RAIL|WAGON/i.test(
+    `${formData.carriageBy || ""} ${initialData?.metadata?.shipmentMode || ""}`,
+  );
+  const wagonDetailsList = Array.isArray(initialData?.wagonDetails)
+    ? initialData.wagonDetails
+    : Array.isArray(initialData?.metadata?.wagonDetails)
+      ? initialData.metadata.wagonDetails
+      : [];
 
   const recalculateTotals = (items) => {
     const totalQty = items.reduce(
@@ -381,6 +391,12 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (isLockedByInvoice) {
+      toast.error(
+        `Packing List cannot be modified after Invoice generation (${lockedInvoiceNo || "Commercial Invoice"}).`,
+      );
+      return;
+    }
 
     if (!formData.packingListNumber) {
       toast.error("Packing List number is required");
@@ -526,6 +542,11 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
               {formData.packingListNumber || "PL-..."}
             </span>
+            {isLockedByInvoice && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                Locked by Invoice {lockedInvoiceNo || ""}
+              </span>
+            )}
             {isMultiShipment && (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                 Combined (
@@ -554,16 +575,25 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer transition-colors disabled:opacity-50"
+            disabled={submitting || isLockedByInvoice}
+            title={
+              isLockedByInvoice
+                ? "Packing List cannot be modified after Invoice generation."
+                : isEdit
+                  ? "Update Packing List"
+                  : "Issue Packing List"
+            }
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="h-4 w-4" />
             <span>
               {submitting
                 ? "Saving..."
-                : isEdit
-                  ? "Update Packing List"
-                  : "Issue Packing List"}
+                : isLockedByInvoice
+                  ? "Locked by Invoice"
+                  : isEdit
+                    ? "Update Packing List"
+                    : "Issue Packing List"}
             </span>
           </button>
         </div>
@@ -1412,6 +1442,23 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                     Displays below Goods Table on Packing List
                   </span>
                 </div>
+                {isRailMode && wagonDetailsList.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {wagonDetailsList.map((w, wIdx) => (
+                      <span
+                        key={`${w.wagonNumber || w.wagonNo}-${wIdx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-800 font-medium"
+                      >
+                        <strong className="font-mono">{w.wagonNo}</strong>
+                        {w.wagonNumber && w.wagonNumber !== w.wagonNo ? (
+                          <span className="font-mono text-indigo-700">• {w.wagonNumber}</span>
+                        ) : null}
+                        {w.wagonName ? <span>({w.wagonName})</span> : null}
+                        {w.wagonType ? <span className="text-[10px] text-indigo-600">[{w.wagonType}]</span> : null}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   {formData.truckNumbers?.map((truck, idx) => (
                     <span
@@ -1419,37 +1466,41 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-white border border-gray-300 text-gray-800 shadow-2xs"
                     >
                       {truck}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveTruck(idx)}
-                        className="text-gray-400 hover:text-red-500 ml-1 cursor-pointer"
-                      >
-                        &times;
-                      </button>
+                      {!isLockedByInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTruck(idx)}
+                          className="text-gray-400 hover:text-red-500 ml-1 cursor-pointer"
+                        >
+                          &times;
+                        </button>
+                      )}
                     </span>
                   ))}
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      placeholder="Add truck number..."
-                      value={newTruckInput}
-                      onChange={(e) => setNewTruckInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleAddTruck();
-                        }
-                      }}
-                      className="px-2.5 py-1 text-xs rounded-lg border border-gray-300 bg-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddTruck}
-                      className="px-2 py-1 text-xs font-semibold rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 cursor-pointer"
-                    >
-                      Add
-                    </button>
-                  </div>
+                  {!isLockedByInvoice && (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder="Add truck number..."
+                        value={newTruckInput}
+                        onChange={(e) => setNewTruckInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddTruck();
+                          }
+                        }}
+                        className="px-2.5 py-1 text-xs rounded-lg border border-gray-300 bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddTruck}
+                        className="px-2 py-1 text-xs font-semibold rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -1696,16 +1747,18 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
           </button>
           <button
             type="submit"
-            disabled={submitting}
-            className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer disabled:opacity-50"
+            disabled={submitting || isLockedByInvoice}
+            className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="h-4 w-4" />
             <span>
               {submitting
                 ? "Saving..."
-                : isEdit
-                  ? "Update Packing List"
-                  : "Issue Packing List"}
+                : isLockedByInvoice
+                  ? "Locked by Invoice"
+                  : isEdit
+                    ? "Update Packing List"
+                    : "Issue Packing List"}
             </span>
           </button>
         </div>

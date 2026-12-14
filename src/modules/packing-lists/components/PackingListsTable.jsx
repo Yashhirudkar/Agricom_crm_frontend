@@ -254,9 +254,14 @@ export default function PackingListsTable({
                     {canUpdate && (
                       <button
                         type="button"
-                        title="Edit Packing List"
-                        onClick={() => router.push(`/documents/packing-lists/${pl.id}/edit`)}
-                        className="p-1.5 rounded-lg text-gray-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer"
+                        disabled={Boolean(pl.isLockedByInvoice)}
+                        title={
+                          pl.isLockedByInvoice
+                            ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
+                            : "Edit Packing List"
+                        }
+                        onClick={() => !pl.isLockedByInvoice && router.push(`/documents/packing-lists/${pl.id}/edit`)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       >
                         <Edit2 className="h-4 w-4" />
                       </button>
@@ -265,10 +270,14 @@ export default function PackingListsTable({
                     {canUpdate && isLinkedToStuffing && onRegenerate && (
                       <button
                         type="button"
-                        title="Regenerate from Stuffing Execution"
-                        disabled={isRegenerating}
-                        onClick={() => onRegenerate(pl)}
-                        className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 cursor-pointer disabled:opacity-50"
+                        title={
+                          pl.isLockedByInvoice
+                            ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
+                            : "Regenerate from Stuffing Execution"
+                        }
+                        disabled={isRegenerating || Boolean(pl.isLockedByInvoice)}
+                        onClick={() => !pl.isLockedByInvoice && onRegenerate(pl)}
+                        className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <RefreshCw
                           className={`h-4 w-4 ${isRegenerating ? "animate-spin text-emerald-600" : ""}`}
@@ -279,9 +288,14 @@ export default function PackingListsTable({
                     {canDelete && onDelete && (
                       <button
                         type="button"
-                        title="Delete Packing List"
-                        onClick={() => onDelete(pl)}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                        disabled={Boolean(pl.isLockedByInvoice)}
+                        title={
+                          pl.isLockedByInvoice
+                            ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
+                            : "Delete Packing List"
+                        }
+                        onClick={() => !pl.isLockedByInvoice && onDelete(pl)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

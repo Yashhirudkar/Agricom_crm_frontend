@@ -143,7 +143,11 @@ export default function LogisticsQueueTable({
             const shipmentIncotermOrType = toAllCaps(
               e.incoterm || e.transportRoute?.incoterm || e.purchaseContract?.shipmentTypeName
             );
-            const shipmentModeText = toAllCaps(e.shipmentMode || "ROAD");
+            const rawShipmentModeText = toAllCaps(e.shipmentMode || "ROAD");
+            const shipmentModeText =
+              rawShipmentModeText === "RAIL" || rawShipmentModeText === "WAGON"
+                ? "RAIL LOGISTICS (WAGON)"
+                : rawShipmentModeText;
 
             return (
               <tr key={e.queueRowId || (e.transportDetailId ? `${e.id}_${e.transportDetailId}` : `${e.id}_${idx}`)} className={`transition-all duration-500 group hover:bg-gray-50/70 ${isHighlighted ? "bg-blue-50/50 shadow-inner" : ""} ${isFreightPendingEnquiry ? "logistics-pending-row" : ""}`}>

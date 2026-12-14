@@ -57,6 +57,8 @@ const defaultForm = () => ({
   currencyCode: "",
   shipmentTypeId: "",
   paymentTermId: "",
+  advancePercentage: "",
+  generateProformaInvoice: false,
   originCountry: "",
   destinationCountry: "",
   destinationSelectionMode: "enquiry",
@@ -486,6 +488,11 @@ export default function ContractFormPage({ editId, viewId }) {
           bankDetails: c.bankDetails || null,
           shipmentTypeId: c.shipmentTypeId || "",
           paymentTermId: c.paymentTermId || "",
+          advancePercentage:
+            c.advancePercentage !== null && c.advancePercentage !== undefined
+              ? String(Number(c.advancePercentage))
+              : "",
+          generateProformaInvoice: Boolean(c.generateProformaInvoice),
           originCountry: c.originCountry || "",
           destinationCountry: c.destinationCountry || "",
           destinationSelectionMode,
@@ -863,9 +870,11 @@ export default function ContractFormPage({ editId, viewId }) {
             destinationSelectionMode: "enquiry",
             enquiryDestination: resolvedEnquiryDestination,
             // Multi-Modal Transport Routing
+            transportMode: mappedOriginMode || mappedDestMode || "sea",
             originTransportMode: mappedOriginMode,
             destinationTransportMode: mappedDestMode,
             originLocationName: eq.portOfLoading || eq.polPort || "",
+            originStationCode: eq.originStationCode || f.originStationCode || "",
             destinationLocationName: "",
             // Legacy port fields
             portOfLoading: eq.portOfLoading || eq.polPort || "",
@@ -976,6 +985,18 @@ export default function ContractFormPage({ editId, viewId }) {
         loadingSellerBanks,
       },
     );
+    if (
+      form.advancePercentage !== "" &&
+      form.advancePercentage !== null &&
+      form.advancePercentage !== undefined
+    ) {
+      const advNum = Number(form.advancePercentage);
+      if (!Number.isFinite(advNum) || advNum < 0 || advNum > 100) {
+        errs.advancePercentage = "Advance (%) must be between 0 and 100.";
+      } else if (!/^\d+(\.\d{1,2})?$/.test(String(form.advancePercentage).trim())) {
+        errs.advancePercentage = "Advance (%) supports up to 2 decimal places.";
+      }
+    }
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("Please resolve all validation errors before proceeding.");
@@ -1039,11 +1060,19 @@ export default function ContractFormPage({ editId, viewId }) {
       bankDetails: form.bankDetails || null,
       shipmentTypeId: Number(form.shipmentTypeId),
       paymentTermId: Number(form.paymentTermId),
+      advancePercentage:
+        form.advancePercentage !== "" &&
+        form.advancePercentage !== null &&
+        form.advancePercentage !== undefined
+          ? Math.round(Number(form.advancePercentage) * 100) / 100
+          : null,
+      generateProformaInvoice: Boolean(form.generateProformaInvoice),
       originCountry: form.originCountry,
       destinationCountry: form.destinationCountry,
       destinationSelectionMode: form.destinationSelectionMode || "enquiry",
       enquiryDestination: form.enquiryDestination || null,
       // Multi-Modal Transport fields
+      transportMode: form.originTransportMode || form.destinationTransportMode || form.transportMode || "sea",
       originTransportMode: form.originTransportMode || "sea",
       destinationTransportMode: form.destinationTransportMode || "sea",
       originLocationName: form.originLocationName || null,

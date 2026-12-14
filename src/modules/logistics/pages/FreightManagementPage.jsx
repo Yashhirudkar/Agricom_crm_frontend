@@ -42,6 +42,12 @@ import DirectFreightQuoteDrawer from "../components/DirectFreightQuoteDrawer";
 import Pagination from "@/components/common/Pagination";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { normalizeTruckCapacity } from "../utils/truckCapacity";
+import {
+  formatQuoteEquipment,
+  formatRoutePath,
+  normalizeTransportMode,
+  resolveLogisticsTransportMode,
+} from "../utils/transportMode";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -126,15 +132,17 @@ function getDestinationDisplay(enquiry) {
 }
 
 function getEquipmentDisplay(quote) {
-  const mode = (quote?.logistics?.transportMode || "").toLowerCase();
+  const mode = normalizeTransportMode(quote?.logistics?.transportMode).toLowerCase();
   if (mode === "sea") {
     const parts = [quote.containerType, quote.containerSize].filter(Boolean);
     return parts.join(" · ") || quote.vehicleType || "N/A";
   }
-  if (mode === "rail") {
+  if (mode === "rail" || quote?.wagonType || quote?.wagonCapacity) {
     const parts = [quote.wagonType, quote.wagonCapacity].filter(Boolean);
-    return parts.join(" · ") || "N/A";
+    return parts.join(" · ") || quote.vehicleType || "N/A";
   }
+  const formatted = formatQuoteEquipment(quote, mode);
+  if (formatted) return formatted;
   const truckCap = quote.truckCapacity ? normalizeTruckCapacity(quote.truckCapacity) : "";
   const parts = [quote.truckType, truckCap].filter(Boolean);
   return parts.join(" · ") || quote.vehicleType || "N/A";
@@ -1234,7 +1242,12 @@ export default function FreightManagementPage() {
                                               {rate.partner?.entityName || "N/A"}
                                             </td>
                                             <td className="px-3.5 py-2 text-gray-600 truncate max-w-[140px]">
-                                              {rate.equipment || "N/A"}
+                                              <div>{rate.equipment || "N/A"}</div>
+                                              {formatRoutePath((rate._legacyQuote || quote)?.routePath) && (
+                                                <div className="text-[10px] font-medium text-indigo-700 truncate">
+                                                  {formatRoutePath((rate._legacyQuote || quote)?.routePath)}
+                                                </div>
+                                              )}
                                             </td>
                                             <td className="px-3.5 py-2 text-center tabular-nums">
                                               <span
@@ -1454,7 +1467,14 @@ export default function FreightManagementPage() {
               }
             }}
             quote={editTarget}
-            transportMode={editTarget?.logistics?.transportMode || "Road"}
+            transportMode={resolveLogisticsTransportMode({
+              logisticsTransportMode: editTarget?.logistics?.transportMode,
+              salesContract:
+                editTarget?.salesContract ||
+                editTarget?.logistics?.enquiry?.salesContract,
+              enquiry: editTarget?.logistics?.enquiry,
+              quote: editTarget,
+            })}
             mode={editTarget?.logistics?.mode || "International"}
             isReadOnly={editTarget?.isViewOnly || false}
           />

@@ -3,6 +3,8 @@ import React, { useState, useEffect } from "react";
 import {
   X,
   Truck,
+  Train,
+  Ship,
   CheckCircle2,
   FileText,
   Building2,
@@ -14,7 +16,13 @@ import {
   isFreightAllocatedForShipment,
   isFreightRequiredForShipment,
 } from "../utils/freightRuleEngine";
-import { normalizeTruckCapacity } from "@/modules/logistics/utils/truckCapacity";
+import {
+  formatQuoteEquipment,
+  formatRoutePath,
+  getTransportModeDisplayLabel,
+  getTransportUnitLabel,
+  resolveLogisticsTransportMode,
+} from "@/modules/logistics/utils/transportMode";
 import useFinalizationLock from "@/hooks/useFinalizationLock";
 import CompletedBadge from "@/components/badges/CompletedBadge";
 
@@ -82,6 +90,12 @@ export default function FreightAllocationDrawer({
     selectedQuote?.seller?.entityName ||
     selectedQuote?.carrier ||
     (directFreight !== null ? "Direct Rate on Shipment" : "—");
+  const resolvedTransportMode = resolveLogisticsTransportMode({
+    logisticsTransportMode: logisticsRecord?.transportMode,
+    salesContract: contract,
+    shipment,
+    quote: selectedQuote,
+  });
 
   const freightAmountDisplay =
     selectedQuote?.freightAmount !== undefined && selectedQuote?.freightAmount !== null
@@ -110,13 +124,22 @@ export default function FreightAllocationDrawer({
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-200 bg-white shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
-              <Truck className="h-4 w-4" />
+              {resolvedTransportMode === "Rail" ? (
+                <Train className="h-4 w-4" />
+              ) : resolvedTransportMode === "Sea" ? (
+                <Ship className="h-4 w-4" />
+              ) : (
+                <Truck className="h-4 w-4" />
+              )}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-bold text-slate-900">
                   Freight Allocation Details
                 </h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  {getTransportModeDisplayLabel(resolvedTransportMode)}
+                </span>
                 <CompletedBadge
                   isReadOnly={isReadOnly}
                   isOneTimeAllowed={isOneTimeAllowed}
@@ -191,7 +214,17 @@ export default function FreightAllocationDrawer({
               </span>
               <span className="text-xs font-bold text-slate-800 mt-1 block">
                 {shipment.quantity ? `${shipment.quantity} MT` : "—"}{" "}
-                {shipment.noOfContainers ? `(${shipment.noOfContainers} Cont.)` : ""}
+                {shipment.noOfContainers
+                  ? `(${shipment.noOfContainers} ${getTransportUnitLabel(
+                      resolveLogisticsTransportMode({
+                        logisticsTransportMode: logisticsRecord?.transportMode,
+                        salesContract: contract,
+                        shipment,
+                        quote: selectedQuote,
+                      }),
+                      shipment.noOfContainers,
+                    )})`
+                  : ""}
               </span>
             </div>
           </div>
@@ -235,10 +268,7 @@ export default function FreightAllocationDrawer({
                   Equipment Type
                 </span>
                 <span className="text-xs font-bold text-slate-800 mt-0.5 block">
-                  {selectedQuote?.containerType ||
-                    (selectedQuote?.truckType || selectedQuote?.truckCapacity
-                      ? [selectedQuote.truckType, selectedQuote.truckCapacity ? normalizeTruckCapacity(selectedQuote.truckCapacity) : null].filter(Boolean).join(" · ")
-                      : selectedQuote?.vehicleType || "Standard 20'/40' Containers")}
+                  {formatQuoteEquipment(selectedQuote) || "Standard 20'/40' Containers"}
                 </span>
               </div>
 
@@ -277,6 +307,17 @@ export default function FreightAllocationDrawer({
                   {contract.contractNumber || "—"}
                 </span>
               </div>
+
+              {formatRoutePath(selectedQuote?.routePath) && (
+                <div className="p-3 bg-slate-50/80 border border-slate-100 rounded-lg sm:col-span-2 md:col-span-3">
+                  <span className="text-[10px] font-semibold text-slate-400 uppercase block">
+                    Route Path
+                  </span>
+                  <span className="text-xs font-bold text-indigo-700 mt-0.5 block">
+                    {formatRoutePath(selectedQuote?.routePath)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -314,9 +355,14 @@ export default function FreightAllocationDrawer({
                               <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                               <span>{q.seller?.entityName || q.carrier || "Partner"}</span>
                             </div>
+                            {formatRoutePath(q.routePath) && (
+                              <div className="text-[10px] font-semibold text-indigo-700 mt-0.5 pl-5">
+                                {formatRoutePath(q.routePath)}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 text-slate-600">
-                            {q.containerType || q.containerSize || "Standard"}
+                            {formatQuoteEquipment(q) || q.containerSize || "Standard"}
                           </td>
                           <td className="py-2.5 px-3 text-right font-bold text-slate-900">
                             {Number(q.freightAmount || 0).toLocaleString("en-US", {

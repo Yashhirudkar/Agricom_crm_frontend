@@ -137,10 +137,21 @@ const isCadPayment = (terms) => {
 // Helper to detect initial shipment mode from text
 const detectMode = (modeStr) => {
   const clean = String(modeStr || "").toUpperCase();
-  if (clean.includes("TRUCK") || clean.includes("ROAD")) return "Truck";
   if (clean.includes("WAGON") || clean.includes("RAIL")) return "Wagon";
+  if (clean.includes("TRUCK") || clean.includes("ROAD")) return "Truck";
   if (clean.includes("AIR")) return "Truck";
   return "Sea";
+};
+
+const resolvePriorityStuffingMode = (...candidates) => {
+  const cleanList = candidates
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  const railMatch = cleanList.find((v) => /rail|wagon/i.test(v));
+  if (railMatch) return railMatch;
+  const nonSeaMatch = cleanList.find((v) => v.toLowerCase() !== "sea");
+  if (nonSeaMatch) return nonSeaMatch;
+  return cleanList[0] || "";
 };
 
 const hideLeadingZeros = (value) => {
@@ -651,12 +662,13 @@ export default function ShipmentStuffingExecutionModal({
       paymentTerms: contract.paymentTerm?.name || "",
       paymentTerm: contract.paymentTerm?.name || "",
       shipmentDate: primaryShipment.shipmentDate || "",
-      transportMode:
-        primaryShipment.logistics?.transportMode ||
-        primaryShipment.transportMode ||
-        contract.originTransportMode ||
-        contract.transportMode ||
-        "",
+      transportMode: resolvePriorityStuffingMode(
+        contract.originTransportMode,
+        contract.destinationTransportMode,
+        primaryShipment.logistics?.transportMode,
+        primaryShipment.transportMode,
+        contract.transportMode,
+      ),
       freightType: contract.shipmentType?.name || "—",
       shipmentType: contract.contractType || "Export",
       route: `${contract.portOfLoading || "—"} ➔ ${contract.portOfDischarge || "—"}`,
@@ -693,13 +705,16 @@ export default function ShipmentStuffingExecutionModal({
   // Auto-populated data from backend
   const [autoData, setAutoData] = useState(fallbackAuto);
   const [tradeDocsList, setTradeDocsList] = useState([]);
-  const activeTransportMode =
-    autoData?.transportMode ||
-    primaryShipment?.logistics?.transportMode ||
-    primaryShipment?.transportMode ||
-    primaryShipment?.salesContract?.transportMode ||
-    primaryShipment?.salesContract?.originTransportMode ||
-    "";
+  const activeTransportMode = resolvePriorityStuffingMode(
+    autoData?.originTransportMode,
+    autoData?.destinationTransportMode,
+    primaryShipment?.salesContract?.originTransportMode,
+    primaryShipment?.salesContract?.destinationTransportMode,
+    autoData?.transportMode,
+    primaryShipment?.logistics?.transportMode,
+    primaryShipment?.transportMode,
+    primaryShipment?.salesContract?.transportMode,
+  );
   const showContainerDetails =
     isContainerTransportMode(activeTransportMode);
 
@@ -832,11 +847,25 @@ export default function ShipmentStuffingExecutionModal({
       existingStuffingRecord?.status === "Completed" ||
       existingStuffingRecord?.status === "Stuffed";
 
-  const { isReadOnly, isOneTimeAllowed, canOverride } = useFinalizationLock({
+  const { isReadOnly: lockIsReadOnly, isOneTimeAllowed: rawOneTimeAllowed, canOverride } = useFinalizationLock({
     status: isExecutionCompleted ? "Completed" : "Draft",
     module: "shipment_stuffing_execution",
     oneTimeEditUsed: existingStuffingRecord?.oneTimeCompletedEditUsed,
+    allowOneTimeEdit: true,
   });
+  const isLockedByInvoice = Boolean(
+    autoData?.isLockedByInvoice ||
+      existingStuffingRecord?.isLockedByInvoice ||
+      existingGroupInvoice?.id ||
+      primaryShipment?.isLockedByInvoice,
+  );
+  const lockedInvoiceNo =
+    autoData?.lockedByInvoiceNumber ||
+    existingGroupInvoice?.invoiceNumber ||
+    primaryShipment?.lockedByInvoiceNumber ||
+    "";
+  const isReadOnly = lockIsReadOnly || isLockedByInvoice;
+  const isOneTimeAllowed = isLockedByInvoice ? false : rawOneTimeAllowed;
 
   const latestFetchContextRef = useRef({
     primaryShipment,
@@ -905,14 +934,19 @@ export default function ShipmentStuffingExecutionModal({
       setErrorMsg("");
 
       const initialMode = detectMode(
-        currentFallbackAuto.transportMode ||
-        currentPrimaryShipment?.logistics?.transportMode ||
-        currentPrimaryShipment?.transportMode ||
-        currentPrimaryShipment?.salesContract?.transportMode ||
-        currentPrimaryShipment?.salesContract?.originTransportMode ||
-        currentFallbackAuto.freightType ||
-        currentFallbackAuto.shipmentType ||
-        "Sea"
+        resolvePriorityStuffingMode(
+          currentFallbackAuto.originTransportMode,
+          currentFallbackAuto.destinationTransportMode,
+          currentPrimaryShipment?.salesContract?.originTransportMode,
+          currentPrimaryShipment?.salesContract?.destinationTransportMode,
+          currentFallbackAuto.transportMode,
+          currentPrimaryShipment?.logistics?.transportMode,
+          currentPrimaryShipment?.transportMode,
+          currentPrimaryShipment?.salesContract?.transportMode,
+          currentFallbackAuto.freightType,
+          currentFallbackAuto.shipmentType,
+          "Sea",
+        )
       );
       const initialIsCad = isCadPayment(
         currentPrimaryShipment?.salesContract?.paymentTerm?.name ||
@@ -981,15 +1015,20 @@ export default function ShipmentStuffingExecutionModal({
           const existing = data.existingStuffing;
           const savedMode = existing?.freightOverrides?.shipmentMode;
           const detectedMode = detectMode(
-            mergedAuto.transportMode ||
-              currentPrimaryShipment?.logistics?.transportMode ||
-              currentPrimaryShipment?.transportMode ||
-              currentPrimaryShipment?.salesContract?.transportMode ||
-              currentPrimaryShipment?.salesContract?.originTransportMode ||
-              savedMode ||
-              mergedAuto.freightType ||
-              mergedAuto.shipmentType ||
-              "Sea"
+            resolvePriorityStuffingMode(
+              mergedAuto.originTransportMode,
+              mergedAuto.destinationTransportMode,
+              currentPrimaryShipment?.salesContract?.originTransportMode,
+              currentPrimaryShipment?.salesContract?.destinationTransportMode,
+              mergedAuto.transportMode,
+              currentPrimaryShipment?.logistics?.transportMode,
+              currentPrimaryShipment?.transportMode,
+              savedMode,
+              currentPrimaryShipment?.salesContract?.transportMode,
+              mergedAuto.freightType,
+              mergedAuto.shipmentType,
+              "Sea",
+            )
           );
           setShipmentMode(detectedMode);
 
@@ -1546,10 +1585,33 @@ export default function ShipmentStuffingExecutionModal({
         dispatchRows.some((row) => !["Yes", "No"].includes(row.dispatch))
       ) {
         const msg =
-          "Select Dispatch (Yes or No) for every container or truck before completing stuffing.";
+          shipmentMode === "Wagon"
+            ? "Select Dispatch (Yes or No) for every wagon before completing stuffing."
+            : "Select Dispatch (Yes or No) for every container or truck before completing stuffing.";
         setErrorMsg(msg);
         toast.error(msg);
         return;
+      }
+
+      if (shipmentMode === "Wagon") {
+        const seenWagonNums = new Set();
+        for (let i = 0; i < trucks.length; i++) {
+          const wNum = String(trucks[i]?.mobile ?? trucks[i]?.wagonNumber ?? "").trim();
+          if (!wNum) {
+            const msg = `Wagon Number cannot be blank (row ${i + 1}). Enter a Wagon Number for every wagon before completing stuffing.`;
+            setErrorMsg(msg);
+            toast.error(msg);
+            return;
+          }
+          const upper = wNum.toUpperCase();
+          if (seenWagonNums.has(upper)) {
+            const msg = `Duplicate Wagon Number "${wNum}" is not allowed within the same stuffing execution.`;
+            setErrorMsg(msg);
+            toast.error(msg);
+            return;
+          }
+          seenWagonNums.add(upper);
+        }
       }
     }
 
@@ -1599,14 +1661,25 @@ export default function ShipmentStuffingExecutionModal({
               t.remark?.trim() !== "" ||
               t.dispatch,
           )
-          .map((t) => ({
-            truckNo: t.truckNo?.trim() || "",
-            driver: t.driver?.trim() || "",
-            mobile: t.mobile || "",
-            remark: t.remark?.trim() || "",
-            remarks: t.remark?.trim() || "",
-            dispatch: t.dispatch || "",
-          })),
+          .map((t) => {
+            const wagonNo = t.truckNo?.trim() || "";
+            const wagonName = t.driver?.trim() || "";
+            const wagonNumber = String(t.mobile ?? t.wagonNumber ?? "").trim();
+            const remarkText = t.remark?.trim() || "";
+            return {
+              truckNo: wagonNo,
+              driver: wagonName,
+              mobile: wagonNumber,
+              remark: remarkText,
+              remarks: remarkText,
+              wagonNo: wagonNo || wagonNumber,
+              wagonName,
+              wagonNumber,
+              wagonType: t.wagonType || autoData?.wagonType || "",
+              allocatedWeight: t.allocatedWeight ?? null,
+              dispatch: t.dispatch || "",
+            };
+          }),
         attachments: attachments.filter((a) => a.documentName || a.fileName),
         remarks: remarks,
         autoPopulated: autoData,
@@ -1690,6 +1763,11 @@ export default function ShipmentStuffingExecutionModal({
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                   85% Auto-Populated
                 </span>
+                {isLockedByInvoice && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase border bg-rose-50 text-rose-700 border-rose-200">
+                    Locked by Invoice {lockedInvoiceNo || ""}
+                  </span>
+                )}
                 {isExecutionCompleted ? (
                   <CompletedBadge
                     isReadOnly={isReadOnly}
@@ -2603,19 +2681,12 @@ export default function ShipmentStuffingExecutionModal({
                       <div className="bg-white border border-slate-200 rounded-xl p-4.5 shadow-xs">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-3 border-b border-slate-100 gap-2">
                           <div className="flex items-center gap-2">
-                            {isWagonMode ? (
-                              <TrainTrack className="h-4 w-4 text-indigo-600" />
-                            ) : (
-                              <Truck className="h-4 w-4 text-indigo-600" />
-                            )}
+                            <Truck className="h-4 w-4 text-indigo-600" />
                             <span className="font-bold text-sm text-indigo-700">
-                              {isWagonMode ? "4. Wagon Details (Dynamic)" : "4. Truck Details (Dynamic)"}
+                              4. Truck Details (Dynamic)
                             </span>
                             <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              {trucks.length}{" "}
-                              {isWagonMode
-                                ? trucks.length === 1 ? "Wagon" : "Wagons"
-                                : trucks.length === 1 ? "Truck" : "Trucks"}
+                              {trucks.length} {trucks.length === 1 ? "Truck" : "Trucks"}
                             </span>
                           </div>
                           {!isReadOnly && (
@@ -2625,7 +2696,7 @@ export default function ShipmentStuffingExecutionModal({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer self-start sm:self-auto"
                             >
                               <Plus className="h-3.5 w-3.5" />
-                              <span>{isWagonMode ? "Add Wagon" : "Add Truck"}</span>
+                              <span>Add Truck</span>
                             </button>
                           )}
                         </div>
@@ -2635,9 +2706,17 @@ export default function ShipmentStuffingExecutionModal({
                             <thead>
                               <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                                 <th className="py-2.5 px-3">#</th>
-                                <th className="py-2.5 px-3">{isWagonMode ? "Wagon No." : "Truck No."}</th>
-                                <th className="py-2.5 px-3">{isWagonMode ? "Wagon Name" : "Driver Name"}</th>
-                                <th className="py-2.5 px-3">{isWagonMode ? "Wagon Number" : "Mobile No."}</th>
+                                <th className="py-2.5 px-3">Truck No.</th>
+                                <th className="py-2.5 px-3">{isWagonMode ? "Truck Name" : "Driver Name"}</th>
+                                <th className="py-2.5 px-3">
+                                  {isWagonMode ? (
+                                    <>
+                                      Truck Number <span className="text-red-500">*</span>
+                                    </>
+                                  ) : (
+                                    "Mobile No."
+                                  )}
+                                </th>
                                 <th className="py-2.5 px-3">Remark</th>
                                 <th className="py-2.5 px-3">
                                   Dispatch <span className="text-red-500">*</span>

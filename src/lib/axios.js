@@ -65,45 +65,44 @@ axiosClient.interceptors.request.use(
         config.headers.Authorization = `Bearer ${token}`;
       }
 
-      let activeCompanyId = null;
-      if (typeof window !== "undefined") {
-        activeCompanyId = localStorage.getItem("activeCompanyId");
-      }
-      if (!activeCompanyId && store) {
-        activeCompanyId = store.getState().companyContext?.activeCompanyId;
-      }
-
-      if (store) {
-        const state = store.getState();
-        const user = state.auth?.user;
-
-        // Fallback: if no activeCompanyId in localStorage, try user's own companyId
-        if (!activeCompanyId && user?.lastCompanyId) {
-          activeCompanyId = user.lastCompanyId.toString();
-        }
-        if (!activeCompanyId && user?.companyId) {
-          activeCompanyId = user.companyId.toString();
+      if (!config.skipCompanyHeader) {
+        let activeCompanyId = localStorage.getItem("activeCompanyId");
+        if (!activeCompanyId && store) {
+          activeCompanyId = store.getState().companyContext?.activeCompanyId;
         }
 
-        // If we have an ID and user is NOT super_admin, validate workspace access
-        if (activeCompanyId && user && user.type !== "super_admin") {
-          const workspaces = user.workspaces || [];
-          const hasAccess = workspaces.some(w => w.id.toString() === activeCompanyId.toString());
+        if (store) {
+          const state = store.getState();
+          const user = state.auth?.user;
 
-          if (!hasAccess) {
-            if (workspaces.length > 0) {
-              activeCompanyId = workspaces[0].id.toString();
-              localStorage.setItem("activeCompanyId", activeCompanyId);
-            } else {
-              activeCompanyId = null;
-              localStorage.removeItem("activeCompanyId");
+          // Fallback: if no activeCompanyId in localStorage, try user's own companyId
+          if (!activeCompanyId && user?.lastCompanyId) {
+            activeCompanyId = user.lastCompanyId.toString();
+          }
+          if (!activeCompanyId && user?.companyId) {
+            activeCompanyId = user.companyId.toString();
+          }
+
+          // If we have an ID and user is NOT super_admin, validate workspace access
+          if (activeCompanyId && user && user.type !== "super_admin") {
+            const workspaces = user.workspaces || [];
+            const hasAccess = workspaces.some(w => w.id.toString() === activeCompanyId.toString());
+
+            if (!hasAccess) {
+              if (workspaces.length > 0) {
+                activeCompanyId = workspaces[0].id.toString();
+                localStorage.setItem("activeCompanyId", activeCompanyId);
+              } else {
+                activeCompanyId = null;
+                localStorage.removeItem("activeCompanyId");
+              }
             }
           }
         }
-      }
 
-      if (activeCompanyId) {
-        config.headers["x-company-id"] = activeCompanyId;
+        if (activeCompanyId) {
+          config.headers["x-company-id"] = activeCompanyId;
+        }
       }
     }
     return config;

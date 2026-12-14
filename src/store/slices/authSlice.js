@@ -19,8 +19,11 @@ export const loginUser = createAsyncThunk(
         localStorage.setItem("refreshToken", refreshToken);
       }
 
-      // Step 3: Fetch current user profile
-      const meRes = await axiosClient.get("/auth/me");
+      // Step 3: Fetch the profile without a workspace selected from the previous session
+      localStorage.removeItem("activeCompanyId");
+      const meRes = await axiosClient.get("/auth/me", {
+        skipCompanyHeader: true,
+      });
 
 
       return { accessToken, user: meRes.data };

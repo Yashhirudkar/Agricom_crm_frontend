@@ -1,0 +1,496 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  FileSpreadsheet,
+  Search,
+  RefreshCw,
+  Eye,
+  Printer,
+  Download,
+  Edit2,
+  XCircle,
+  RotateCcw,
+  ShieldAlert,
+  Loader2,
+  X,
+} from "lucide-react";
+import { proformaInvoicesApi } from "../services/proformaInvoicesApi";
+import ProformaInvoicePrintDocument from "../components/ProformaInvoicePrintDocument";
+import { printInvoiceElement } from "@/modules/export-invoices/utils/printInvoiceUtil";
+import Pagination from "@/components/common/Pagination";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useEscapeKey } from "@/hooks/useEscapeKey";
+
+const STATUS_BADGES = {
+  Draft: "bg-slate-100 text-slate-700 border-slate-200",
+  Issued: "bg-blue-50 text-blue-700 border-blue-200",
+  "Advance Pending": "bg-amber-50 text-amber-700 border-amber-200",
+  "Advance Received": "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Closed: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  Cancelled: "bg-red-50 text-red-700 border-red-200",
+};
+
+const ALL_STATUSES = [
+  "ALL",
+  "Draft",
+  "Issued",
+  "Advance Pending",
+  "Advance Received",
+  "Closed",
+  "Cancelled",
+];
+
+function formatMoney(val, currency = "USD") {
+  const num = Number(val) || 0;
+  return `${currency} ${num.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export default function ProformaInvoiceListPage() {
+  const router = useRouter();
+  const { hasPermission } = usePermissions();
+
+  const canView = hasPermission("export_invoice:view");
+  const canEdit = hasPermission("export_invoice:edit");
+  const canCreate = hasPermission("export_invoice:create");
+  const canDelete = hasPermission("export_invoice:delete");
+
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [previewPi, setPreviewPi] = useState(null);
+  const [actionBusyId, setActionBusyId] = useState(null);
+
+  const loadList = useCallback(async () => {
+    if (!canView) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await proformaInvoicesApi.getAll({
+        page,
+        limit: 20,
+        search: search.trim() || undefined,
+        status: statusFilter !== "ALL" ? statusFilter : undefined,
+      });
+      setItems(res.data?.data || []);
+      setTotal(res.data?.meta?.total || 0);
+      setTotalPages(res.data?.meta?.totalPages || 1);
+    } catch (err) {
+      toast.error(
+        err.response?.data?.message || "Failed to load Proforma Invoices",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [canView, page, search, statusFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadList();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadList]);
+
+  useEscapeKey(() => setPreviewPi(null), Boolean(previewPi));
+
+  useEffect(() => {
+    if (!previewPi) return undefined;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [previewPi]);
+
+  const handleOpenPreview = async (pi) => {
+    setPreviewPi(pi);
+    try {
+      const res = await proformaInvoicesApi.getOne(pi.id);
+      if (res?.data) {
+        setPreviewPi(res.data);
+      }
+    } catch {
+      // Keep list snapshot if detail fetch fails
+    }
+  };
+
+  const handlePrintOrPdf = (pi) => {
+    setPreviewPi(pi);
+    setTimeout(() => {
+      printInvoiceElement(
+        "proforma-invoice-list-print-area",
+        `Proforma_Invoice_${pi.piNumber}`,
+      );
+    }, 120);
+  };
+
+  const handleCancel = async (pi) => {
+    if (!window.confirm(`Cancel Proforma Invoice ${pi.piNumber}?`)) return;
+    setActionBusyId(pi.id);
+    try {
+      await proformaInvoicesApi.cancel(pi.id);
+      toast.success(`Proforma Invoice ${pi.piNumber} cancelled`);
+      loadList();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to cancel PI");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleRegenerate = async (pi) => {
+    if (
+      !window.confirm(
+        `Regenerate Proforma Invoice ${pi.piNumber} from latest Sales Contract data?`,
+      )
+    )
+      return;
+    setActionBusyId(pi.id);
+    try {
+      await proformaInvoicesApi.regenerate(pi.id);
+      toast.success(`Proforma Invoice regenerated from Sales Contract`);
+      loadList();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to regenerate PI");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  if (!canView) {
+    return (
+      <div className="p-8 flex flex-col items-center justify-center text-center">
+        <ShieldAlert className="h-10 w-10 text-red-500 mb-3" />
+        <h2 className="text-lg font-bold text-gray-900">Access Denied</h2>
+        <p className="text-xs text-gray-500 mt-1">
+          You do not have permission to view Proforma Invoices.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 md:p-6 space-y-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+            <FileSpreadsheet className="h-5 w-5 text-blue-600" />
+            Proforma Invoices
+          </h1>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Advance payment proforma invoices auto-generated from Sales Contracts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadList}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 cursor-pointer self-start sm:self-auto"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-gray-200 rounded-xl p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by PI Number, Contract No., Business Ref, Product..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-hidden focus:border-blue-500"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg bg-white focus:outline-hidden focus:border-blue-500"
+        >
+          {ALL_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {st === "ALL" ? "All Statuses" : st}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-gray-50 text-gray-600 font-semibold border-b border-gray-200">
+              <tr>
+                <th className="py-2.5 px-3">PI Number</th>
+                <th className="py-2.5 px-3">Sales Contract No.</th>
+                <th className="py-2.5 px-3">Business Ref No.</th>
+                <th className="py-2.5 px-3">Buyer</th>
+                <th className="py-2.5 px-3">Product</th>
+                <th className="py-2.5 px-3 text-right">Quantity</th>
+                <th className="py-2.5 px-3">Currency</th>
+                <th className="py-2.5 px-3 text-right">Total Amount</th>
+                <th className="py-2.5 px-3 text-right">Advance %</th>
+                <th className="py-2.5 px-3 text-right">Advance Amount</th>
+                <th className="py-2.5 px-3">Payment Terms</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">Created Date</th>
+                <th className="py-2.5 px-3 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={14} className="py-10 text-center text-gray-400">
+                    <Loader2 className="h-5 w-5 animate-spin inline mr-2" />
+                    Loading Proforma Invoices...
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={14} className="py-10 text-center text-gray-500">
+                    No Proforma Invoices found. Enable{" "}
+                    <strong>Generate Proforma Invoice (PI)</strong> on a Sales
+                    Contract with Advance Payment terms to create one.
+                  </td>
+                </tr>
+              ) : (
+                items.map((pi) => {
+                  const isDraft = pi.status === "Draft";
+                  const canRegen =
+                    (canCreate || canEdit) &&
+                    (pi.status === "Draft" || pi.status === "Cancelled");
+                  const canCancel =
+                    (canEdit || canDelete) &&
+                    pi.status !== "Cancelled" &&
+                    pi.status !== "Closed";
+
+                  return (
+                    <tr
+                      key={pi.id}
+                      onClick={() =>
+                        router.push(`/documents/proforma-invoices/${pi.id}`)
+                      }
+                      className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
+                    >
+                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700 whitespace-nowrap">
+                        <span>{pi.piNumber}</span>
+                      </td>
+                      <td className="py-2.5 px-3 font-medium whitespace-nowrap">
+                        {pi.contractNumber || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-gray-600 whitespace-nowrap">
+                        {pi.businessRef || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[160px] truncate">
+                        {pi.buyerDetails?.name || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[150px] truncate">
+                        {pi.productName || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                        {Number(pi.quantity || 0).toFixed(3)} MT
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold">
+                        {pi.currency || "USD"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-semibold whitespace-nowrap">
+                        {formatMoney(pi.totalAmount, pi.currency)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-semibold">
+                        {Number(pi.advancePercentage || 0)}%
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-indigo-700 whitespace-nowrap">
+                        {formatMoney(pi.advanceAmount, pi.currency)}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[180px] truncate">
+                        {pi.paymentTerms || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            STATUS_BADGES[pi.status] ||
+                            "bg-gray-100 text-gray-700 border-gray-200"
+                          }`}
+                        >
+                          {pi.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-gray-500">
+                        {pi.createdAt
+                          ? new Date(pi.createdAt).toLocaleDateString("en-GB")
+                          : "—"}
+                      </td>
+                      <td
+                        className="py-2.5 px-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            title="Preview A4 Document"
+                            onClick={() => handleOpenPreview(pi)}
+                            className="p-1.5 rounded-lg text-gray-500 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Print"
+                            onClick={() => handlePrintOrPdf(pi)}
+                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 cursor-pointer"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Download PDF"
+                            onClick={() => handlePrintOrPdf(pi)}
+                            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-600 cursor-pointer"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                          {isDraft && canEdit && (
+                            <button
+                              type="button"
+                              title="Edit (Draft only)"
+                              onClick={() =>
+                                router.push(
+                                  `/documents/proforma-invoices/${pi.id}/edit`,
+                                )
+                              }
+                              className="p-1.5 rounded-md hover:bg-blue-50 text-blue-600 cursor-pointer"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canRegen && (
+                            <button
+                              type="button"
+                              title="Regenerate from Sales Contract"
+                              disabled={actionBusyId === pi.id}
+                              onClick={() => handleRegenerate(pi)}
+                              className="p-1.5 rounded-md hover:bg-indigo-50 text-indigo-600 cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {canCancel && (
+                            <button
+                              type="button"
+                              title="Cancel PI"
+                              disabled={actionBusyId === pi.id}
+                              onClick={() => handleCancel(pi)}
+                              className="p-1.5 rounded-md hover:bg-red-50 text-red-600 cursor-pointer disabled:opacity-50"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {totalPages > 1 && (
+        <Pagination
+          currentPage={page}
+          totalPages={totalPages}
+          totalItems={total}
+          onPageChange={setPage}
+        />
+      )}
+
+      {/* Preview Modal Matching ExportInvoicePreviewModal */}
+      {previewPi && (
+        <div
+          id="invoice-preview-backdrop"
+          className="fixed inset-0 z-[120] print:static print:block print:bg-white print:overflow-visible print:border-none"
+        >
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-sm print:hidden"
+            onClick={() => setPreviewPi(null)}
+          />
+
+          <div className="fixed top-4 right-4 sm:right-6 z-[140] flex items-center gap-2 bg-white/95 backdrop-blur-md p-1.5 rounded-xl shadow-xl border border-gray-200 text-gray-800 print:hidden pointer-events-auto">
+            <button
+              type="button"
+              onClick={() =>
+                printInvoiceElement(
+                  "proforma-invoice-list-print-area",
+                  `Proforma_Invoice_${previewPi.piNumber}`,
+                )
+              }
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer transition-colors"
+            >
+              <Printer className="h-4 w-4" />
+              <span>Print / PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                printInvoiceElement(
+                  "proforma-invoice-list-print-area",
+                  `Proforma_Invoice_${previewPi.piNumber}`,
+                )
+              }
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 shadow-xs cursor-pointer transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              <span>Download</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPreviewPi(null)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer transition-colors"
+              title="Close Preview"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div
+            className="fixed inset-0 z-[125] overflow-y-auto flex justify-center items-start p-2 sm:p-4 print:p-0 print:m-0 print:static print:block print:overflow-visible"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setPreviewPi(null);
+              }
+            }}
+          >
+            <div className="my-8 print:my-0 print:p-0 print:w-full shadow-2xl rounded-sm print:shadow-none print:rounded-none bg-white">
+              <ProformaInvoicePrintDocument
+                pi={previewPi}
+                elementId="proforma-invoice-list-print-area"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

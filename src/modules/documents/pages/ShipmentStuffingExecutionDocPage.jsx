@@ -395,7 +395,7 @@ export default function ShipmentStuffingExecutionDocPage({ contextContractNo }) 
         <div className="min-w-0">
           <h1 className="text-xl max-sm:text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
             <FileText className="h-5.5 w-5.5 text-[#007aff]" />
-            Shipment Stuffing Execution
+            Stuffing Documents
           </h1>
           <p className="text-xs text-gray-400 font-medium mt-0.5 max-w-3xl">
             View, track, and manage stuffing execution documentation for completed shipments.
