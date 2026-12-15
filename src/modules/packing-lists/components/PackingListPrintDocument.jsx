@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import React from "react";
+import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
 
 const COMPANY_CONFIG = {
   "AGRICOM IMPEX": {
@@ -12,6 +13,8 @@ const COMPANY_CONFIG = {
     phone: "+91 712 2591130 / 34",
     email: "info@agricomimpex.com",
     website: "www.agricomimpex.com",
+    iec: "0307027422",
+    exporterRef: "I.E.C. NO.0307027422",
   },
   "AGRICOM IMPEX PRIVATE LIMITED": {
     name: "AGRICOM IMPEX PVT LTD",
@@ -22,6 +25,8 @@ const COMPANY_CONFIG = {
     phone: "+91 712 2591130 / 34",
     email: "info@agricomimpex.com",
     website: "www.agricomimpex.com",
+    iec: "ABBCA7540G",
+    exporterRef: "I.E.C. NO.ABBCA7540G",
   },
 };
 
@@ -122,6 +127,14 @@ export default function PackingListPrintDocument({
 
   const selectedCompany =
     COMPANY_CONFIG[selectedCompanyKey] ?? COMPANY_CONFIG["AGRICOM IMPEX"];
+  const mappedSellerRef = resolveSellerExporterRef(
+    seller.name || packingList.sellerName
+  );
+  const resolvedExporterRef =
+    mappedSellerRef?.exporterRef ||
+    packingList.exporterRef ||
+    selectedCompany.exporterRef ||
+    "I.E.C. NO.0307027422";
 
   const resolvedStampUrl = resolveBackendUrl(packingList.stampUrl);
   const resolvedSignatureUrl = resolveBackendUrl(packingList.signatureUrl);
@@ -420,7 +433,7 @@ export default function PackingListPrintDocument({
                   EXPORTER REF:
                 </div>
                 <div className="text-[11px] uppercase text-black font-normal">
-                  {packingList.exporterRef || "I.E.C. NO.0307027422"}
+                  {resolvedExporterRef}
                 </div>
               </div>
             </div>

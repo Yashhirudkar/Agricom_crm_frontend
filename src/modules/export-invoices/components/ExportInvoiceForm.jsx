@@ -21,6 +21,7 @@ import { exportInvoicesApi } from "../services/exportInvoicesApi";
 import { formatAmountInWords } from "../utils/amountInWords";
 import ExportInvoicePreviewModal from "./ExportInvoicePreviewModal";
 import InternationalBankDetailsSection from "@/components/banks/InternationalBankDetailsSection";
+import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
 
 const resolveBackendUrl = (url) => {
   if (!url) return null;
@@ -38,6 +39,20 @@ const resolveBackendUrl = (url) => {
   const backendBase = apiUrl.replace(/\/api\/?$/, "");
   const cleanPath = str.startsWith("/") ? str : `/${str}`;
   return `${backendBase}${cleanPath}`;
+};
+
+const extractNumericSellerOrderNo = (sellerOrderNo) => {
+  const raw = String(sellerOrderNo || "").trim();
+  if (!raw) return "";
+  const digitsOnly = raw.replace(/\D+/g, "");
+  return digitsOnly || raw.replace(/\s+/g, "");
+};
+
+const formatExportInvoiceNumber = (sequenceNumber, sellerOrderNo) => {
+  const seq = parseInt(sequenceNumber, 10);
+  const pad = !isNaN(seq) && seq > 0 ? String(seq).padStart(3, "0") : "000";
+  const code = extractNumericSellerOrderNo(sellerOrderNo) || "SC000000";
+  return `EXP-${pad}-${code}`;
 };
 
 export default function ExportInvoiceForm({ initialData = null, isEdit = false }) {
@@ -76,22 +91,32 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       ? initialData.metadata.shipmentReferences
       : [];
 
+  const initialMappedSellerRef = resolveSellerExporterRef(
+    initialData?.sellerDetails?.name
+  );
+
   // Form State
   const [formData, setFormData] = useState({
     companyId: initialData?.companyId || null,
     salesContractId: initialData?.salesContractId || null,
     shipmentId: initialData?.shipmentId || null,
     purchaseContractId: initialData?.purchaseContractId || null,
-    invoiceNumber: initialData?.invoiceNumber || "",
+    invoiceNumber:
+      initialData?.invoiceNumber ||
+      (initialData?.sellerOrderNo
+        ? formatExportInvoiceNumber(
+            initialData?.sequenceNumber || 30,
+            initialData.sellerOrderNo
+          )
+        : ""),
     sequenceNumber: initialData?.sequenceNumber || 30,
     isManualFirstSequence: initialData?.isManualFirstSequence || false,
-    exportCommercialCode:
-      initialData?.exportCommercialCode ||
-      initialData?.salesContract?.exportCommercialCode ||
-      "",
     invoiceDate: initialData?.invoiceDate || new Date().toISOString().split("T")[0],
     status: initialData?.status || "Draft",
-    exporterRef: initialData?.exporterRef || "I.E.C. NO.0307027422",
+    exporterRef:
+      initialMappedSellerRef?.exporterRef ||
+      initialData?.exporterRef ||
+      "I.E.C. NO.0307027422",
     sellerOrderNo: initialData?.sellerOrderNo || "",
     sellerOrderDate: initialData?.sellerOrderDate || "",
     businessReference:
@@ -291,12 +316,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
     const seq = parseInt(seqVal, 10);
     if (isNaN(seq) || seq <= 0) return;
 
-    const suffixCode = formData.exportCommercialCode || formData.sellerOrderNo;
     try {
       const res = await exportInvoicesApi.getNextNumber(
         formData.sellerOrderNo,
-        seq,
-        formData.exportCommercialCode
+        seq
       );
       if (res?.data?.invoiceNumber) {
         setFormData((prev) => ({
@@ -304,20 +327,17 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
           sequenceNumber: seq,
           invoiceNumber: res.data.invoiceNumber,
         }));
+        return;
       }
     } catch {
       // Fallback local string construction
-      const pad = String(seq).padStart(3, "0");
-      const cleanContract = (suffixCode || "SC000000").replace(
-        /\s+/g,
-        ""
-      );
-      setFormData((prev) => ({
-        ...prev,
-        sequenceNumber: seq,
-        invoiceNumber: `EXP-${pad}-${cleanContract}`,
-      }));
     }
+
+    setFormData((prev) => ({
+      ...prev,
+      sequenceNumber: seq,
+      invoiceNumber: formatExportInvoiceNumber(seq, prev.sellerOrderNo),
+    }));
   };
 
   // Temporary Signature Upload
@@ -540,7 +560,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               Invoice Header &amp; Sequence Numbering
             </h2>
             <div className="text-[11px] text-gray-400">
-              Format: <span className="font-mono font-bold text-gray-700">EXP-{String(formData.sequenceNumber).padStart(3, "0")}-{formData.exportCommercialCode || formData.sellerOrderNo || "SC..."}</span>
+              Format: <span className="font-mono font-bold text-gray-700">EXP-{String(formData.sequenceNumber).padStart(3, "0")}-{extractNumericSellerOrderNo(formData.sellerOrderNo) || "SC..."}</span>
             </div>
           </div>
 
@@ -641,9 +661,21 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                 type="text"
                 readOnly={isMultiShipment}
                 value={formData.sellerOrderNo}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, sellerOrderNo: e.target.value }))
-                }
+                onChange={(e) => {
+                  const nextSellerOrderNo = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    sellerOrderNo: nextSellerOrderNo,
+                    ...(!isEdit && prev.sequenceNumber
+                      ? {
+                          invoiceNumber: formatExportInvoiceNumber(
+                            prev.sequenceNumber,
+                            nextSellerOrderNo
+                          ),
+                        }
+                      : {}),
+                  }));
+                }}
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 font-mono ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
               />
             </div>
@@ -702,12 +734,19 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                 readOnly={isMultiShipment}
                 placeholder="Seller Company Name"
                 value={formData.sellerDetails?.name || ""}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  const mappedRef = resolveSellerExporterRef(nextName);
                   setFormData((prev) => ({
                     ...prev,
-                    sellerDetails: { ...prev.sellerDetails, name: e.target.value },
-                  }))
-                }
+                    ...(mappedRef ? { exporterRef: mappedRef.exporterRef } : {}),
+                    sellerDetails: {
+                      ...prev.sellerDetails,
+                      name: nextName,
+                      ...(mappedRef ? { taxId: mappedRef.exporterRef } : {}),
+                    },
+                  }));
+                }}
                 className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
               />
               <textarea

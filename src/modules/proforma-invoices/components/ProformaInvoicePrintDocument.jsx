@@ -10,6 +10,7 @@ import {
   sanitizePiDeclaration,
   sanitizePiRemarks,
 } from "../utils/proformaTextUtils";
+import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
 
 const COMPANY_CONFIG = {
   "AGRICOM IMPEX": {
@@ -21,6 +22,8 @@ const COMPANY_CONFIG = {
     phone: "+91 712 2591130 / 34",
     email: "info@agricomimpex.com",
     website: "www.agricomimpex.com",
+    iec: "0307027422",
+    exporterRef: "I.E.C. NO.0307027422",
   },
   "AGRICOM IMPEX PRIVATE LIMITED": {
     name: "AGRICOM IMPEX PVT LTD",
@@ -31,6 +34,8 @@ const COMPANY_CONFIG = {
     phone: "+91 712 2591130 / 34",
     email: "info@agricomimpex.com",
     website: "www.agricomimpex.com",
+    iec: "ABBCA7540G",
+    exporterRef: "I.E.C. NO.ABBCA7540G",
   },
 };
 
@@ -384,7 +389,8 @@ export default function ProformaInvoicePrintDocument({
     line.trim().startsWith("BENEFICIARY FOR FURTHER CREDIT TO"),
   );
 
-  const exporterRef = cleanText(pi.exporterRef);
+  const mappedSellerRef = resolveSellerExporterRef(seller.name);
+  const exporterRef = mappedSellerRef?.exporterRef || cleanText(pi.exporterRef);
   const carriageBy = cleanText(
     meta.carriageBy !== undefined ? meta.carriageBy : pi.transportMode,
   );

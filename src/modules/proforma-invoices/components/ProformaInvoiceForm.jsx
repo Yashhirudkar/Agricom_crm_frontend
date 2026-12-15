@@ -30,6 +30,7 @@ import {
   sanitizePiDeclaration,
   sanitizePiRemarks,
 } from "../utils/proformaTextUtils";
+import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
 
 function buildInitialState(pi) {
   const meta = pi?.metadata && typeof pi.metadata === "object" ? pi.metadata : {};
@@ -84,11 +85,13 @@ function buildInitialState(pi) {
           },
         ];
 
+  const initialMappedSellerRef = resolveSellerExporterRef(seller?.name);
+
   return {
     piNumber: pi?.piNumber || "",
     piDate: pi?.piDate ? String(pi.piDate).split("T")[0] : "",
     status: pi?.status || "Draft",
-    exporterRef: pi?.exporterRef || "",
+    exporterRef: initialMappedSellerRef?.exporterRef || pi?.exporterRef || "",
     contractNumber: pi?.contractNumber || "",
     contractDate: pi?.contractDate ? String(pi.contractDate).split("T")[0] : "",
     businessRef: pi?.businessRef || "",
@@ -267,8 +270,13 @@ export default function ProformaInvoiceForm({ initialData, onReload }) {
   };
 
   const updatePartyField = (partyKey, field, value) => {
+    const mappedSellerRef =
+      partyKey === "sellerDetails" && field === "name"
+        ? resolveSellerExporterRef(value)
+        : null;
     setFormData((prev) => ({
       ...prev,
+      ...(mappedSellerRef ? { exporterRef: mappedSellerRef.exporterRef } : {}),
       [partyKey]: {
         ...prev[partyKey],
         [field]: value,

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { packingListsApi } from "../services/packingListsApi";
 import PackingListPreviewModal from "./PackingListPreviewModal";
+import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
 
 const resolveBackendUrl = (url) => {
   if (!url) return null;
@@ -112,6 +113,10 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
     },
   ];
 
+  const initialMappedSellerRef = resolveSellerExporterRef(
+    initialData?.sellerDetails?.name
+  );
+
   // Form State
   const [formData, setFormData] = useState({
     companyId: initialData?.companyId || null,
@@ -128,7 +133,10 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
     packingListDate:
       initialData?.packingListDate || new Date().toISOString().split("T")[0],
     status: initialData?.status || "Draft",
-    exporterRef: initialData?.exporterRef || "I.E.C. NO.0307027422",
+    exporterRef:
+      initialMappedSellerRef?.exporterRef ||
+      initialData?.exporterRef ||
+      "I.E.C. NO.0307027422",
     sellerOrderNo: initialData?.sellerOrderNo || "",
     sellerOrderDate: initialData?.sellerOrderDate || "",
     businessReference:
@@ -797,15 +805,19 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                 readOnly={isMultiShipment}
                 placeholder="Seller Company Name"
                 value={formData.sellerDetails?.name || ""}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  const mappedRef = resolveSellerExporterRef(nextName);
                   setFormData((prev) => ({
                     ...prev,
+                    ...(mappedRef ? { exporterRef: mappedRef.exporterRef } : {}),
                     sellerDetails: {
                       ...prev.sellerDetails,
-                      name: e.target.value,
+                      name: nextName,
+                      ...(mappedRef ? { taxId: mappedRef.exporterRef } : {}),
                     },
-                  }))
-                }
+                  }));
+                }}
                 className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${
                   isMultiShipment
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"

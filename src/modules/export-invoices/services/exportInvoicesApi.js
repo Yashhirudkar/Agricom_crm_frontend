@@ -39,13 +39,12 @@ export const exportInvoicesApi = {
       },
     }),
 
-  // Preview next number based on independent commercial code (with contractNumber fallback) and manual sequence
-  getNextNumber: (contractNumber, manualSequence, exportCommercialCode) =>
+  // Preview next number based on Seller Order No (contractNumber) and manual sequence
+  getNextNumber: (contractNumber, manualSequence) =>
     axiosClient.get(`/export-invoices/next-number`, {
       params: {
         contractNumber,
         manualSequence,
-        ...(exportCommercialCode ? { exportCommercialCode } : {}),
       },
     }),
 
