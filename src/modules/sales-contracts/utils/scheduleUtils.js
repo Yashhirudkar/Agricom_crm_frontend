@@ -74,15 +74,7 @@ export function fromMilliUnits(millis) {
   return Math.trunc(millis) / MILLI_SCALE;
 }
 
-/**
- * Formats a shipment or product MT quantity to 2 decimal places when the 3rd decimal is 0,
- * or 3 decimal places when present, without binary floating-point rounding errors
- * (e.g. 25.333, 25.334, 16.70, 12.50, 76.00).
- *
- * @param {number|string} value
- * @returns {string}
- */
-export function formatShipmentQty(value) {
+function formatMilliQty(value, trimTrailingThirdZero = false) {
   if (value === null || value === undefined || value === "") return "";
   const raw = typeof value === "string" ? value.trim() : String(value);
   if (!raw) return "";
@@ -93,8 +85,32 @@ export function formatShipmentQty(value) {
   const absMillis = Math.abs(millis);
   const whole = Math.floor(absMillis / MILLI_SCALE);
   const frac3 = String(absMillis % MILLI_SCALE).padStart(3, "0");
-  const frac = frac3.endsWith("0") ? frac3.slice(0, 2) : frac3;
+  const frac =
+    trimTrailingThirdZero && frac3.endsWith("0") ? frac3.slice(0, 2) : frac3;
   return `${sign}${whole}.${frac}`;
+}
+
+/**
+ * Formats a shipment or product MT quantity to 2 decimal places when the 3rd decimal is 0,
+ * or 3 decimal places when present, without binary floating-point rounding errors
+ * (e.g. 25.333, 25.334, 16.70, 12.50, 76.00).
+ *
+ * @param {number|string} value
+ * @returns {string}
+ */
+export function formatShipmentQty(value) {
+  return formatMilliQty(value, true);
+}
+
+/**
+ * Formats an MT quantity strictly to 3 decimal places without trimming trailing zeros
+ * (e.g. 22.67 -> "22.670", 22.6 -> "22.600", 22 -> "22.000", 22.667 -> "22.667").
+ *
+ * @param {number|string} value
+ * @returns {string}
+ */
+export function formatQtyThreeDecimals(value) {
+  return formatMilliQty(value, false);
 }
 
 /**

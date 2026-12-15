@@ -20,6 +20,7 @@ import { subscribeToSocketEvent, unsubscribeFromSocketEvent } from "@/lib/socket
 import Modal from "@/components/modals/Modal";
 
 import VirtualizedLeaveGrid from "@/components/hrms/VirtualizedLeaveGrid";
+import LeaveTimelineModal from "@/components/my-leaves/LeaveTimelineModal";
 import {
   Check,
   AlertCircle,
@@ -172,6 +173,9 @@ function LeaveApprovalsContent() {
     }
   }, [dispatch, invalidateLeaveQueries, cancelApprovedReason, cancelApprovedTarget, showToast]);
 
+  // ---- Timeline modal ----
+  const [timelineTarget, setTimelineTarget] = useState(null);
+
   // ---- Deep-link: ?requestId=123 ----
   // With virtualization the card may not be in DOM.
   // Instead fetch the individual request and highlight it.
@@ -185,7 +189,9 @@ function LeaveApprovalsContent() {
     // First check if the card is already loaded in the current pages
     const existing = items.find((l) => l.id === id);
     if (existing) {
-      const isPending = existing.status === "PENDING";
+      const isPending =
+        existing.status === "PENDING" ||
+        existing.status === "PENDING_HR_APPROVAL";
       setTimeout(() => setActiveTab(isPending ? "PENDING" : "HISTORY"), 0);
       setTimeout(() => {
         const el = cardRefs.current[id];
@@ -202,7 +208,9 @@ function LeaveApprovalsContent() {
       .then((res) => {
         const leave = res.data;
         if (!leave) return;
-        const isPending = leave.status === "PENDING";
+        const isPending =
+          leave.status === "PENDING" ||
+          leave.status === "PENDING_HR_APPROVAL";
         setTimeout(() => setActiveTab(isPending ? "PENDING" : "HISTORY"), 0);
         setHighlightedId(id);
         setTimeout(() => setHighlightedId(null), 2500);
@@ -337,6 +345,13 @@ function LeaveApprovalsContent() {
         onApprove={handleApprove}
         onRejectClick={handleRejectClick}
         onCancelApprovedClick={handleCancelApprovedClick}
+        onViewTimeline={(leave) => setTimelineTarget(leave)}
+      />
+
+      <LeaveTimelineModal
+        isOpen={Boolean(timelineTarget)}
+        onClose={() => setTimelineTarget(null)}
+        leave={timelineTarget}
       />
 
       {/* ---- Cancel Approved Leave Modal ---- */}

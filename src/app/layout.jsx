@@ -35,7 +35,7 @@ export default function RootLayout({ children }) {
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
-      <body className="h-full flex flex-col text-gray-900 font-sans overflow-hidden bg-[#f8f9fc]" suppressHydrationWarning>
+      <body className="min-h-full text-gray-900 font-sans bg-[#f8f9fc] overflow-x-clip print:overflow-visible" suppressHydrationWarning>
         <QueryProvider>
           <ReduxProvider>
             <AuthGuard>

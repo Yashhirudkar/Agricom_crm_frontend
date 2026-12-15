@@ -18,19 +18,20 @@ export default function Drawer({
   useEffect(() => {
     if (isOpen) {
       setRender(true);
-      setTimeout(() => setShow(true), 10);
+      const frameTimer = setTimeout(() => setShow(true), 10);
+      const prevOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-    } else {
-      setShow(false);
-      const timer = setTimeout(() => {
-        setRender(false);
-        document.body.style.overflow = "unset";
-      }, 300);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(frameTimer);
+        document.body.style.overflow = prevOverflow;
+      };
     }
-    return () => {
-      document.body.style.overflow = "unset";
-    };
+
+    setShow(false);
+    const timer = setTimeout(() => {
+      setRender(false);
+    }, 300);
+    return () => clearTimeout(timer);
   }, [isOpen]);
 
   if (!render) return null;

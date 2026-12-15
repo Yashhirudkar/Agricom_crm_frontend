@@ -8,7 +8,7 @@ import React from "react";
 // destroying all global notification + attendance listeners.
 export default function ChatLayout({ children }) {
   return (
-    <div className="w-full h-[calc(100vh-64px)] flex overflow-hidden bg-slate-50 font-sans">
+    <div className="w-full h-full min-h-0 flex overflow-hidden bg-slate-50 font-sans">
       {children}
     </div>
   );

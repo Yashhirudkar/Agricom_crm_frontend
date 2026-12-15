@@ -12,14 +12,15 @@ import { useMonthlySalesTarget } from "@/hooks/useMonthlySalesTarget";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const LS_KEY = "sales_target_widget_y";
-const EDGE_PADDING = 16;      // px from top / bottom viewport edge
-const DRAG_THRESHOLD = 5;     // px of movement before we treat it as a drag (not a click)
+const TOP_EDGE_PADDING = 80;    // px from top viewport edge (below 64px header)
+const BOTTOM_EDGE_PADDING = 16; // px from bottom viewport edge
+const DRAG_THRESHOLD = 5;       // px of movement before we treat it as a drag (not a click)
 const BUBBLE_HEIGHT = 44;
 
-/** Clamp a Y value so the bubble always stays inside the visible viewport. */
+/** Clamp a Y value so the bubble always stays inside the visible viewport below the header. */
 function clampY(y, height = BUBBLE_HEIGHT) {
-  const max = Math.max(EDGE_PADDING, window.innerHeight - height - EDGE_PADDING);
-  return Math.min(max, Math.max(EDGE_PADDING, y));
+  const max = Math.max(TOP_EDGE_PADDING, window.innerHeight - height - BOTTOM_EDGE_PADDING);
+  return Math.min(max, Math.max(TOP_EDGE_PADDING, y));
 }
 
 /** Read saved Y from localStorage, or return the vertical-center default. */

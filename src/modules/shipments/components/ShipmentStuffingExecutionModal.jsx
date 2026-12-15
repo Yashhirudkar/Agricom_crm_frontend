@@ -2711,7 +2711,7 @@ export default function ShipmentStuffingExecutionModal({
                                 <th className="py-2.5 px-3">
                                   {isWagonMode ? (
                                     <>
-                                      Truck Number <span className="text-red-500">*</span>
+                                      Wagon Number <span className="text-red-500">*</span>
                                     </>
                                   ) : (
                                     "Mobile No."

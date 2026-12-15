@@ -43,7 +43,7 @@ export default function TaskListWorkspace() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] w-full overflow-hidden bg-[#f8f9fc]">
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-[#f8f9fc]">
       {/* Top Toolbar */}
       <TopToolbar
         userType={userType}
@@ -53,10 +53,10 @@ export default function TaskListWorkspace() {
       />
 
       {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden relative">
 
           {/* Table Area (Flex-1, manages its own virtual scroll) */}
-          <div className="flex-1 overflow-hidden p-2 sm:p-4 bg-[#f8f9fc]">
+          <div className="flex-1 min-h-0 overflow-hidden p-2 sm:p-4 bg-[#f8f9fc]">
             <TaskTable />
           </div>
 

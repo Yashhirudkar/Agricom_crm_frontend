@@ -20,6 +20,7 @@ import { format, parseISO } from "date-fns";
 import SearchableSelect from "@/components/common/SearchableSelect";
 import axiosClient from "@/lib/axios";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import LeaveTimelineModal from "@/components/my-leaves/LeaveTimelineModal";
 
 function AdminLeavesContent() {
   const dispatch = useDispatch();
@@ -59,6 +60,7 @@ function AdminLeavesContent() {
   useEscapeKey(() => setSelectedEmployeeForDrawer(null), Boolean(selectedEmployeeForDrawer));
   const [employeeLeaves, setEmployeeLeaves] = useState([]);
   const [isDrawerLoading, setIsDrawerLoading] = useState(false);
+  const [timelineTarget, setTimelineTarget] = useState(null);
 
   // Trigger state to force re-fetch when filters are applied
   const [fetchTrigger, setFetchTrigger] = useState(0);
@@ -582,6 +584,8 @@ function AdminLeavesContent() {
                           </div>
                         </div>
                         {(() => {
+                          if (leave.status === "PENDING_HANDOVER") return <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-[10px] font-bold">Pending Handover</span>;
+                          if (leave.status === "PENDING_HR_APPROVAL") return <span className="px-2.5 py-1 bg-blue-50 text-[#007aff] border border-blue-200 rounded-xl text-[10px] font-bold">Pending HR Approval</span>;
                           if (leave.status === "PENDING") return <span className="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-[10px] font-bold">Pending</span>;
                           if (leave.status === "APPROVED") return <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-bold">Approved</span>;
                           if (leave.status === "REJECTED") return <span className="px-2.5 py-1 bg-red-50 text-red-700 border border-red-200 rounded-xl text-[10px] font-bold">Rejected</span>;
@@ -603,15 +607,29 @@ function AdminLeavesContent() {
                             Work Handover
                           </span>
                           <div className="flex flex-wrap gap-1.5">
-                            {leave.handoverUsers.map((hu) => (
-                              <span
-                                key={hu.id || hu.userId}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs"
-                              >
-                                <span className="text-[11px]">👤</span>
-                                {hu.name || hu.user?.name || "Colleague"}
-                              </span>
-                            ))}
+                            {leave.handoverUsers.map((hu) => {
+                              const st = hu.status || "PENDING";
+                              const badgeCls =
+                                st === "APPROVED"
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                  : st === "REJECTED"
+                                  ? "bg-red-50 border-red-200 text-red-700"
+                                  : "bg-amber-50 border-amber-200 text-amber-700";
+                              const sym =
+                                st === "APPROVED" ? "✔" : st === "REJECTED" ? "✕" : "⏳";
+                              return (
+                                <span
+                                  key={hu.id || hu.userId}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 border rounded-lg text-xs font-semibold shadow-2xs ${badgeCls}`}
+                                >
+                                  <span className="text-[11px]">{sym}</span>
+                                  {hu.displayLabel ||
+                                    (hu.employeeCode
+                                      ? `${hu.name || hu.user?.name || "Colleague"} (${hu.employeeCode})`
+                                      : hu.name || hu.user?.name || "Colleague")}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -636,12 +654,21 @@ function AdminLeavesContent() {
                         </div>
                       )}
 
-                      {leave.approverName && (
-                        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
-                          <span>Approver: <strong className="text-gray-700">{leave.approverName}</strong></span>
-                          {leave.remarks && <span className="italic truncate max-w-[200px]">&quot;{leave.remarks}&quot;</span>}
+                      <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+                        <div>
+                          {leave.approverName && (
+                            <span>Approver: <strong className="text-gray-700">{leave.approverName}</strong></span>
+                          )}
+                          {leave.remarks && <span className="italic truncate max-w-[200px] ml-2">&quot;{leave.remarks}&quot;</span>}
                         </div>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => setTimelineTarget(leave)}
+                          className="text-xs font-semibold text-[#007aff] hover:text-blue-700 cursor-pointer"
+                        >
+                          View Timeline
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -666,6 +693,11 @@ function AdminLeavesContent() {
           </div>
         </div>
       )}
+      <LeaveTimelineModal
+        isOpen={Boolean(timelineTarget)}
+        onClose={() => setTimelineTarget(null)}
+        leave={timelineTarget}
+      />
     </div>
   );
 }

@@ -26,7 +26,7 @@ export default function AnalyticsDashboardPage() {
   if (isError) return <ErrorState title="Error" message="Failed to load analytics data." />;
 
   return (
-    <div className="flex flex-col h-full w-full bg-gray-50 dark:bg-gray-900 p-8 overflow-y-auto custom-scrollbar">
+    <div className="flex flex-col min-h-full w-full bg-gray-50 dark:bg-gray-900 p-8">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Task Analytics Dashboard</h1>
         <p className="text-sm text-gray-500 mt-1">High level overview of enterprise task metrics.</p>

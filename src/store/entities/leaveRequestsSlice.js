@@ -79,6 +79,24 @@ export const cancelApprovedLeave = createAsyncThunk("entities/leaveRequests/canc
   }
 });
 
+export const handoverApproveLeave = createAsyncThunk("entities/leaveRequests/handoverApprove", async ({ id, remarks, employeeId, employeeCode, employeeName }, { rejectWithValue }) => {
+  try {
+    const res = await axiosClient.put(`/leave-requests/${id}/handover-approve`, { remarks, employeeId, employeeCode, employeeName });
+    return { id, ...res.data };
+  } catch (err) {
+    return rejectWithValue(err.response?.data?.message || "Failed to approve handover request");
+  }
+});
+
+export const handoverRejectLeave = createAsyncThunk("entities/leaveRequests/handoverReject", async ({ id, reason, employeeId, employeeCode, employeeName }, { rejectWithValue }) => {
+  try {
+    const res = await axiosClient.put(`/leave-requests/${id}/handover-reject`, { reason, employeeId, employeeCode, employeeName });
+    return { id, ...res.data };
+  } catch (err) {
+    return rejectWithValue(err.response?.data?.message || "Failed to reject handover request");
+  }
+});
+
 export const cancelLeave = createAsyncThunk("entities/leaveRequests/cancel", async ({ id, reason }, { rejectWithValue }) => {
   try {
     const res = await axiosClient.put(`/leave-requests/${id}/cancel`, { reason });

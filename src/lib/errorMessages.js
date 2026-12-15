@@ -10,7 +10,7 @@ export function getFriendlyError(raw) {
 
   // Leave specific
   if (lower.includes("overlap") || lower.includes("overlaps"))
-    return "You already have leave applied for the selected dates.";
+    return "Selected leave dates overlap an existing active leave.";
   if (lower.includes("insufficient leave balance") || lower.includes("insufficient balance"))
     return "You do not have enough leave balance for this request.";
   if (lower.includes("payroll lock") || lower.includes("payroll-lock") || lower.includes("payroll locked") || lower.includes("payroll processing"))
@@ -23,8 +23,12 @@ export function getFriendlyError(raw) {
     return "You have not completed the minimum service period required for this leave type.";
   if (lower.includes("probation"))
     return "This leave type is only available after your probation period ends.";
-  if (lower.includes("cross") && lower.includes("year"))
-    return "Leave cannot span across two calendar years. Please apply separately.";
+  if (
+    lower.includes("multiple calendar years") ||
+    (lower.includes("cross") && lower.includes("year")) ||
+    lower.includes("different years")
+  )
+    return "Leave cannot span multiple calendar years. Please submit separate requests for each year.";
   if (lower.includes("zero") && lower.includes("days"))
     return "Selected dates fall on holidays or weekly offs. Please choose working days.";
   if (lower.includes("no manager") || lower.includes("no approver"))

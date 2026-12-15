@@ -362,16 +362,22 @@ export default function AppShellClient({ children }) {
       )}
       <MonthlySalesTargetProvider>
         <SalesMonthlyTargetGate>
-          <Header />
-          <div className="flex-1 min-w-0 flex overflow-hidden h-full">
-            <Sidebar />
-            <main className={`flex-1 min-w-0 max-w-full overflow-x-hidden overflow-y-auto h-full ${isMastersPage ? "" : "app-uppercase-ui"}`}>{children}</main>
-          </div>
-          <div className="print:hidden">
-            <CommandPalette />
-            <FollowUpHeaderDrawer isOpen={isFollowUpsOpen} onClose={() => setIsFollowUpsOpen(false)} />
-            <FloatingChatLauncher />
-            <SalesMonthlyTargetWidget />
+          <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#f8f9fc] print:static print:inset-auto print:block print:h-auto print:overflow-visible">
+            <Header />
+            <div className="relative flex-1 min-h-0 min-w-0 flex overflow-hidden print:block print:h-auto print:overflow-visible">
+              <Sidebar />
+              <main
+                className={`flex-1 min-h-0 min-w-0 max-w-full h-full overflow-x-hidden overflow-y-auto overscroll-y-contain print:h-auto print:overflow-visible ${isMastersPage ? "" : "app-uppercase-ui"}`}
+              >
+                {children}
+              </main>
+            </div>
+            <div className="print:hidden">
+              <CommandPalette />
+              <FollowUpHeaderDrawer isOpen={isFollowUpsOpen} onClose={() => setIsFollowUpsOpen(false)} />
+              <FloatingChatLauncher />
+              <SalesMonthlyTargetWidget />
+            </div>
           </div>
         </SalesMonthlyTargetGate>
       </MonthlySalesTargetProvider>

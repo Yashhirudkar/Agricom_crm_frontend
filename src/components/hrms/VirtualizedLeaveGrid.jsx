@@ -81,6 +81,7 @@ export default function VirtualizedLeaveGrid({
   onApprove,
   onRejectClick,
   onCancelApprovedClick,
+  onViewTimeline,
 }) {
   const containerRef = useRef(null);
   // Track container width for responsive column count
@@ -218,6 +219,7 @@ export default function VirtualizedLeaveGrid({
                         onApprove={onApprove}
                         onRejectClick={onRejectClick}
                         onCancelApprovedClick={onCancelApprovedClick}
+                        onViewTimeline={onViewTimeline}
                       />
                     </div>
                   ))}

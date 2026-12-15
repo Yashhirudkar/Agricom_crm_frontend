@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, Suspense } from "react";
+import { useEffect, useState, useRef, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { selectUser, fetchCurrentUser } from "@/store/slices/authSlice";
@@ -10,11 +10,13 @@ import {
   fetchMyLeaves,
   applyLeave,
   cancelLeave,
+  handoverApproveLeave,
+  handoverRejectLeave,
   selectLeaveRequestsData,
   selectLeaveRequestsLoading,
   selectLeaveRequestsError
 } from "@/store/entities/leaveRequestsSlice";
-import { Plus, Calendar as CalendarIcon, Check, AlertCircle, Clock, XCircle, CalendarDays, UserX } from "lucide-react";
+import { Plus, Calendar as CalendarIcon, Check, AlertCircle, Clock, XCircle, CalendarDays, UserX, Users } from "lucide-react";
 import { startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from "date-fns";
 import { getFriendlyError } from "@/lib/errorMessages";
 import axiosClient from "@/lib/axios";
@@ -25,6 +27,8 @@ import MyLeavesListTable from "@/components/my-leaves/MyLeavesListTable";
 import MyLeavesCalendarView from "@/components/my-leaves/MyLeavesCalendarView";
 import ApplyLeaveModal from "@/components/my-leaves/ApplyLeaveModal";
 import CancelLeaveModal from "@/components/my-leaves/CancelLeaveModal";
+import HandoverRequestsTab from "@/components/my-leaves/HandoverRequestsTab";
+import LeaveTimelineModal from "@/components/my-leaves/LeaveTimelineModal";
 import Pagination from "@/components/common/Pagination";
 
 function MyLeavesContent() {
@@ -44,7 +48,6 @@ function MyLeavesContent() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const [activeTab, setActiveTab] = useState("PENDING");
   const [viewMode, setViewMode] = useState("list"); // 'list' or 'calendar'
   const [currentMonthDate, setCurrentMonthDate] = useState(new Date());
   const [currentPage, setCurrentPage] = useState(1);
@@ -54,24 +57,81 @@ function MyLeavesContent() {
 
   const searchParams = useSearchParams();
   const requestId = searchParams.get("requestId");
+  const tabParam = (searchParams.get("tab") || "").toUpperCase();
+
+  const [activeTab, setActiveTab] = useState(
+    tabParam === "HANDOVER" ? "HANDOVER" : "PENDING"
+  );
+
+  // Handover requests state
+  const [handoverSubTab, setHandoverSubTab] = useState("PENDING");
+  const [handoverRequests, setHandoverRequests] = useState([]);
+  const [handoverMeta, setHandoverMeta] = useState({ pendingCount: 0, assignedCount: 0 });
+  const [loadingHandover, setLoadingHandover] = useState(false);
+  const [timelineTarget, setTimelineTarget] = useState(null);
 
   const isEmployee = user?.employeeId || user?.employee;
+
+  const loadHandoverRequests = useCallback(async (subTab = handoverSubTab) => {
+    if (!user) return;
+    setLoadingHandover(true);
+    try {
+      const res = await axiosClient.get("/leave-requests/handover-requests", {
+        params: { tab: subTab, limit: 50 },
+      });
+      setHandoverRequests(res.data?.data || []);
+      if (res.data?.meta) {
+        setHandoverMeta(res.data.meta);
+      }
+    } catch (err) {
+      console.error("Failed to fetch handover requests:", err);
+    } finally {
+      setLoadingHandover(false);
+    }
+  }, [user, handoverSubTab]);
 
   useEffect(() => {
     dispatch(fetchCurrentUser());
   }, [dispatch]);
 
   useEffect(() => {
-    if (user) {
-      if (isEmployee) {
-        dispatch(fetchLeaveBalances({ employeeId: user.employeeId || user.employee?.id || "me", year: new Date().getFullYear() }));
-      }
-      dispatch(fetchLeaveTypesForApply({}));
+    if (tabParam === "HANDOVER") {
+      const id = setTimeout(() => {
+        setActiveTab("HANDOVER");
+        setViewMode("list");
+      }, 0);
+      return () => clearTimeout(id);
     }
-  }, [dispatch, user, isEmployee]);
+  }, [tabParam]);
 
   useEffect(() => {
-    if (user && isEmployee) {
+    if (!user) return;
+    if (isEmployee) {
+      dispatch(fetchLeaveBalances({ employeeId: user.employeeId || user.employee?.id || "me", year: new Date().getFullYear() }));
+    }
+    dispatch(fetchLeaveTypesForApply({}));
+    let active = true;
+    axiosClient
+      .get("/leave-requests/handover-requests", {
+        params: { tab: handoverSubTab, limit: 50 },
+      })
+      .then((res) => {
+        if (!active) return;
+        setHandoverRequests(res.data?.data || []);
+        if (res.data?.meta) {
+          setHandoverMeta(res.data.meta);
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch handover requests:", err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dispatch, user, isEmployee, handoverSubTab]);
+
+  useEffect(() => {
+    if (user && isEmployee && activeTab !== "HANDOVER") {
       if (viewMode === "list") {
         dispatch(fetchMyLeaves({ page: currentPage, limit: itemsPerPage, status: activeTab }));
       } else {
@@ -92,11 +152,14 @@ function MyLeavesContent() {
       const entityType = (payload?.entityType || '').toUpperCase();
       if (entityType === 'LEAVE_REQUEST') {
         // Re-fetch current view
-        if (viewMode === 'list') {
+        if (activeTab === 'HANDOVER') {
+          loadHandoverRequests(handoverSubTab);
+        } else if (viewMode === 'list') {
           dispatch(fetchMyLeaves({ page: currentPage, limit: itemsPerPage, status: activeTab }));
         } else {
           dispatch(fetchMyLeaves({ limit: 100 }));
         }
+        loadHandoverRequests(handoverSubTab);
         // Also refresh leave balances so the balance widget stays accurate
         if (user) {
           dispatch(fetchLeaveBalances({
@@ -108,18 +171,35 @@ function MyLeavesContent() {
     };
     subscribeToSocketEvent('notification', handleNotification);
     return () => unsubscribeFromSocketEvent('notification', handleNotification);
-  }, [dispatch, user, viewMode, currentPage, activeTab]);
+  }, [dispatch, user, viewMode, currentPage, activeTab, handoverSubTab, loadHandoverRequests]);
 
   // Deep-link: auto-switch tab and highlight the requested leave row
   useEffect(() => {
-    if (!requestId || myLeaves.length === 0) return;
+    if (!requestId) return;
     const id = parseInt(requestId, 10);
+
+    if (tabParam === "HANDOVER" || activeTab === "HANDOVER") {
+      const handoverItem = handoverRequests.find((l) => l.id === id);
+      if (handoverItem) {
+        setTimeout(() => {
+          const el = rowRefs.current[id];
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          setHighlightedId(id);
+          setTimeout(() => setHighlightedId(null), 2500);
+        }, 150);
+      }
+      return;
+    }
+
+    if (myLeaves.length === 0) return;
     const leave = myLeaves.find((l) => l.id === id);
 
     if (leave) {
       // Switch to the correct tab
       const tabMap = {
         PENDING: "PENDING",
+        PENDING_HANDOVER: "PENDING",
+        PENDING_HR_APPROVAL: "PENDING",
         APPROVED: "APPROVED",
         REJECTED: "REJECTED",
         CANCELLED: "CANCELLED",
@@ -141,7 +221,7 @@ function MyLeavesContent() {
       // Dispatch a broader fetch without status filter to locate the record
       dispatch(fetchMyLeaves({ page: 1, limit: 100 }));
     }
-  }, [requestId, myLeaves, dispatch]);
+  }, [requestId, tabParam, activeTab, myLeaves, handoverRequests, dispatch]);
 
   // Apply Leave Modal
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
@@ -207,6 +287,27 @@ function MyLeavesContent() {
       showToast("Please assign at least one employee for work handover", "error");
       return;
     }
+
+    const selectedOptions = applyForm.handoverUserIds
+      .map((selectedVal) =>
+        handoverEmployees.find(
+          (emp) => String(emp.value) === String(selectedVal)
+        )
+      )
+      .filter(Boolean);
+
+    if (selectedOptions.length !== applyForm.handoverUserIds.length) {
+      showToast("Invalid work handover employee selection. Please re-select.", "error");
+      return;
+    }
+
+    const handoverPayload = selectedOptions.map((emp) => ({
+      employeeId: emp.employeeId,
+      employeeCode: emp.employeeCode,
+      employeeName: emp.employeeName,
+      userId: emp.userId,
+    }));
+
     setIsSubmitting(true);
     
     try {
@@ -216,7 +317,11 @@ function MyLeavesContent() {
       formData.append("toDate", applyForm.toDate);
       formData.append("reason", applyForm.reason);
       formData.append("isHalfDay", applyForm.isHalfDay);
-      formData.append("handoverUserIds", JSON.stringify(applyForm.handoverUserIds));
+      formData.append("handoverEmployees", JSON.stringify(handoverPayload));
+      formData.append(
+        "handoverUserIds",
+        JSON.stringify(selectedOptions.map((emp) => emp.userId))
+      );
       if (applyForm.file) {
         formData.append("file", applyForm.file);
       }
@@ -259,9 +364,51 @@ function MyLeavesContent() {
     }
   };
 
+  const handleHandoverApprove = async (leave) => {
+    const leaveId = typeof leave === "object" ? leave.id : leave;
+    const myHandover = typeof leave === "object" ? leave.myHandover : null;
+    try {
+      const res = await dispatch(
+        handoverApproveLeave({
+          id: leaveId,
+          employeeId: myHandover?.employeeId,
+          employeeCode: myHandover?.employeeCode,
+          employeeName: myHandover?.employeeName || myHandover?.name,
+        })
+      ).unwrap();
+      showToast(res?.message || "Work handover approved successfully");
+      await loadHandoverRequests(handoverSubTab);
+    } catch (err) {
+      showToast(getFriendlyError(err), "error");
+    }
+  };
+
+  const handleHandoverReject = async (leave, reason) => {
+    const leaveId = typeof leave === "object" ? leave.id : leave;
+    const myHandover = typeof leave === "object" ? leave.myHandover : null;
+    try {
+      await dispatch(
+        handoverRejectLeave({
+          id: leaveId,
+          reason,
+          employeeId: myHandover?.employeeId,
+          employeeCode: myHandover?.employeeCode,
+          employeeName: myHandover?.employeeName || myHandover?.name,
+        })
+      ).unwrap();
+      showToast("Work handover rejected");
+      await loadHandoverRequests(handoverSubTab);
+    } catch (err) {
+      showToast(getFriendlyError(err), "error");
+      throw err;
+    }
+  };
+
   // Status mapping
   const statusConfig = {
     PENDING: { label: "Pending", className: "bg-yellow-50 text-yellow-600 border border-yellow-100", icon: Clock },
+    PENDING_HANDOVER: { label: "Pending Handover", className: "bg-amber-50 text-amber-700 border border-amber-200", icon: Clock },
+    PENDING_HR_APPROVAL: { label: "Pending HR Approval", className: "bg-blue-50 text-[#007aff] border border-blue-200", icon: Clock },
     APPROVED: { label: "Approved", className: "bg-green-50 text-green-600 border border-green-100", icon: Check },
     REJECTED: { label: "Rejected", className: "bg-red-50 text-red-600 border border-red-100", icon: XCircle },
     CANCELLED: { label: "Cancelled", className: "bg-gray-50 text-gray-500 border border-gray-100", icon: AlertCircle },
@@ -278,6 +425,10 @@ function MyLeavesContent() {
             ? l.status === "CANCELLED" ||
               l.status === "CANCELLED_AFTER_APPROVAL" ||
               l.cancelledAfterApproval
+            : activeTab === "PENDING"
+            ? l.status === "PENDING" ||
+              l.status === "PENDING_HANDOVER" ||
+              l.status === "PENDING_HR_APPROVAL"
             : l.status === activeTab
         );
 
@@ -300,6 +451,9 @@ function MyLeavesContent() {
       const start = parseISO(req.fromDate);
       const end = parseISO(req.toDate);
       if (date >= start && date <= end) {
+        if (req.status === "PENDING_HANDOVER" || req.status === "PENDING_HR_APPROVAL") {
+          return "PENDING";
+        }
         return req.status; // 'PENDING', 'APPROVED', 'REJECTED'
       }
     }
@@ -362,34 +516,64 @@ function MyLeavesContent() {
       <LeaveBalanceWidget balances={balances} />
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        <div className="border-b border-gray-100 bg-gray-50/30 flex items-center justify-between px-4">
-          <div className="flex">
+        <div className="border-b border-gray-100 bg-gray-50/30 flex items-center justify-between px-4 flex-wrap gap-2">
+          <div className="flex overflow-x-auto">
             {["PENDING", "APPROVED", "REJECTED", "CANCELLED"].map(tab => (
               <button
                 key={tab}
                 onClick={() => { setActiveTab(tab); setViewMode("list"); }}
-                className={`px-6 py-4 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer ${activeTab === tab && viewMode === "list" ? "border-[#007aff] text-[#007aff]" : "border-transparent text-gray-400 hover:text-gray-700"}`}
+                className={`px-6 py-4 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer whitespace-nowrap ${activeTab === tab && viewMode === "list" ? "border-[#007aff] text-[#007aff]" : "border-transparent text-gray-400 hover:text-gray-700"}`}
               >
                 {tab}
               </button>
             ))}
+            {(handoverMeta.assignedCount > 0 || activeTab === "HANDOVER") && (
+              <button
+                onClick={() => { setActiveTab("HANDOVER"); setViewMode("list"); }}
+                className={`px-6 py-4 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer whitespace-nowrap flex items-center gap-2 ${activeTab === "HANDOVER" && viewMode === "list" ? "border-[#007aff] text-[#007aff]" : "border-transparent text-gray-400 hover:text-gray-700"}`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Handover Requests
+                {handoverMeta.pendingCount > 0 && (
+                  <span className="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                    {handoverMeta.pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
-          <button
-            onClick={() => setViewMode(viewMode === "list" ? "calendar" : "list")}
-            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${viewMode === "calendar" ? "bg-blue-50 text-[#007aff]" : "text-gray-500 hover:bg-gray-100"}`}
-          >
-            <CalendarDays className="h-4 w-4" />
-            {viewMode === "list" ? "Calendar View" : "List View"}
-          </button>
+          {activeTab !== "HANDOVER" && (
+            <button
+              onClick={() => setViewMode(viewMode === "list" ? "calendar" : "list")}
+              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${viewMode === "calendar" ? "bg-blue-50 text-[#007aff]" : "text-gray-500 hover:bg-gray-100"}`}
+            >
+              <CalendarDays className="h-4 w-4" />
+              {viewMode === "list" ? "Calendar View" : "List View"}
+            </button>
+          )}
         </div>
 
-        {viewMode === "list" ? (
+        {activeTab === "HANDOVER" ? (
+          <HandoverRequestsTab
+            requests={handoverRequests}
+            isLoading={loadingHandover}
+            subTab={handoverSubTab}
+            setSubTab={setHandoverSubTab}
+            pendingCount={handoverMeta.pendingCount}
+            onApprove={handleHandoverApprove}
+            onReject={handleHandoverReject}
+            onViewTimeline={(leave) => setTimelineTarget(leave)}
+            highlightedId={highlightedId}
+            rowRefs={rowRefs}
+          />
+        ) : viewMode === "list" ? (
           <>
             <MyLeavesListTable
               filteredLeaves={filteredLeaves}
               activeTab={activeTab}
               statusConfig={statusConfig}
               setCancelTarget={setCancelTarget}
+              onViewTimeline={(leave) => setTimelineTarget(leave)}
               highlightedId={highlightedId}
               rowRefs={rowRefs}
             />
@@ -416,7 +600,7 @@ function MyLeavesContent() {
         isSubmitting={isSubmitting}
         employeeOptions={handoverEmployees}
         loadingEmployees={loadingHandoverEmployees}
-        onHandoverChange={(ids) => setApplyForm(prev => ({ ...prev, handoverUserIds: ids }))}
+        onHandoverChange={(ids) => setApplyForm(prev => ({ ...prev, handoverUserIds: Array.from(new Set(ids)) }))}
       />
 
       <CancelLeaveModal
@@ -426,6 +610,12 @@ function MyLeavesContent() {
         setCancelReason={setCancelReason}
         handleCancelLeave={handleCancelLeave}
         isSubmitting={isSubmitting}
+      />
+
+      <LeaveTimelineModal
+        isOpen={Boolean(timelineTarget)}
+        onClose={() => setTimelineTarget(null)}
+        leave={timelineTarget}
       />
     </div>
   );

@@ -3,7 +3,12 @@ import React, { useState } from "react";
 import { Package, Plus, Trash2 } from "lucide-react";
 import { cleanNumberValue, formatInputVal, formatNumberDisplay } from "../utils/formatUtils";
 import { getContractTransportMode } from "../utils/quantityUtils";
-import { formatShipmentQty, fromMilliUnits, toMilliUnits } from "../utils/scheduleUtils";
+import {
+  formatQtyThreeDecimals,
+  formatShipmentQty,
+  fromMilliUnits,
+  toMilliUnits,
+} from "../utils/scheduleUtils";
 
 function getCurrencySymbol(code) {
   if (!code) return "";
@@ -97,13 +102,16 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
 
   const numberField = (item, idx, field, placeholder, step = "any") => {
-    const isQuantityField = field === "qtyPerCount" || field === "quantity";
+    const isFixedThreeField = field === "qtyPerCount";
+    const isQuantityField = field === "quantity";
     const fieldKey = `${idx}_${field}`;
     const isFocused = editingFieldKey === fieldKey;
     const rawVal = item[field];
-    const displayValue = isQuantityField
-      ? (isFocused ? (rawVal ?? "") : formatShipmentQty(rawVal))
-      : formatInputVal(rawVal);
+    const displayValue = isFixedThreeField
+      ? (isFocused ? (rawVal ?? "") : formatQtyThreeDecimals(rawVal))
+      : isQuantityField
+        ? (isFocused ? (rawVal ?? "") : formatShipmentQty(rawVal))
+        : formatInputVal(rawVal);
 
     return (
       <input
@@ -115,7 +123,13 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
         onChange={e => updateItem(idx, field, e.target.value)}
         onBlur={() => {
           setEditingFieldKey(null);
-          if (isQuantityField) {
+          if (isFixedThreeField) {
+            if (rawVal === "" || rawVal === null || rawVal === undefined) {
+              updateItem(idx, field, "");
+            } else {
+              updateItem(idx, field, formatQtyThreeDecimals(rawVal));
+            }
+          } else if (isQuantityField) {
             if (rawVal === "" || rawVal === null || rawVal === undefined) {
               updateItem(idx, field, "");
             } else {
@@ -185,7 +199,7 @@ export default function ItemsTable({ form, setForm, errors, masters, isView }) {
                       </select>
                     </ItemField>
                   )}
-                  <ItemField label="Qty Per Count" required isView={isView}>{numberField(item, idx, "qtyPerCount", "0")}</ItemField>
+                  <ItemField label="Qty Per Count" required isView={isView}>{numberField(item, idx, "qtyPerCount", "0.000")}</ItemField>
                   <ItemField label="Qty (MT)" required isView={isView}>{numberField(item, idx, "quantity", "0")}</ItemField>
                   <ItemField label="Unit Price" required isView={isView}>{numberField(item, idx, "unitPrice", "0", "0.01")}</ItemField>
                   <ItemField label="Marking" isView={isView}>

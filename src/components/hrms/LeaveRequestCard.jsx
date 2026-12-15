@@ -14,7 +14,7 @@ import { memo } from "react";
 import HasPermission from "@/components/rbac/HasPermission";
 import {
   Check, AlertCircle, X, FileText, Calendar,
-  Building2, Shield, Loader2, Users,
+  Building2, Shield, Loader2, Users, History,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
@@ -26,6 +26,7 @@ function LeaveRequestCard({
   onApprove,
   onRejectClick,
   onCancelApprovedClick,
+  onViewTimeline,
 }) {
   const isHighlighted = highlightedId === leave.id;
   const isCancelledAfterApproval =
@@ -63,6 +64,10 @@ function LeaveRequestCard({
                 ? "bg-green-50 text-green-600"
                 : leave.status === "REJECTED"
                 ? "bg-red-50 text-red-600"
+                : leave.status === "PENDING_HR_APPROVAL"
+                ? "bg-blue-50 text-[#007aff] border border-blue-200"
+                : leave.status === "PENDING_HANDOVER"
+                ? "bg-amber-50 text-amber-700 border border-amber-200"
                 : isCancelledAfterApproval
                 ? "bg-amber-50 text-amber-700 border border-amber-200"
                 : "bg-gray-50 text-gray-500"
@@ -70,6 +75,10 @@ function LeaveRequestCard({
           >
             {isCancelledAfterApproval
               ? "Cancelled After Approval"
+              : leave.status === "PENDING_HR_APPROVAL"
+              ? "Pending HR Approval"
+              : leave.status === "PENDING_HANDOVER"
+              ? "Pending Handover"
               : leave.status}
           </span>
         )}
@@ -124,20 +133,40 @@ function LeaveRequestCard({
         {/* Work Handover */}
         {leave.handoverUsers && leave.handoverUsers.length > 0 && (
           <div className="bg-slate-50/80 rounded-xl p-3 border border-gray-100 mt-2">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
-              <Users className="h-3.5 w-3.5 text-[#007aff]" />
-              Work Handover
+            <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">
+              <span className="flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-[#007aff]" />
+                Work Handover
+              </span>
+              <span>
+                {leave.handoverUsers.filter((h) => h.status === "APPROVED").length}/
+                {leave.handoverUsers.length} Approved
+              </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {leave.handoverUsers.map((hu) => (
-                <span
-                  key={hu.id || hu.userId}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-gray-200 text-gray-700 rounded-lg text-xs font-semibold shadow-2xs"
-                >
-                  <span className="text-[11px]">👤</span>
-                  {hu.name || hu.user?.name || "Colleague"}
-                </span>
-              ))}
+              {leave.handoverUsers.map((hu) => {
+                const hStatus = hu.status || "PENDING";
+                const badgeCls =
+                  hStatus === "APPROVED"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : hStatus === "REJECTED"
+                    ? "bg-red-50 border-red-200 text-red-700"
+                    : "bg-amber-50 border-amber-200 text-amber-700";
+                const symbol =
+                  hStatus === "APPROVED" ? "✔" : hStatus === "REJECTED" ? "✕" : "⏳";
+                return (
+                  <span
+                    key={hu.id || hu.userId}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 border rounded-lg text-xs font-semibold shadow-2xs ${badgeCls}`}
+                  >
+                    <span className="text-[11px]">{symbol}</span>
+                    {hu.displayLabel ||
+                      (hu.employeeCode
+                        ? `${hu.name || hu.user?.name || "Colleague"} (${hu.employeeCode})`
+                        : hu.name || hu.user?.name || "Colleague")}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )}
@@ -231,29 +260,50 @@ function LeaveRequestCard({
         )}
       </div>
 
+      {/* ---- Timeline link ---- */}
+      {onViewTimeline && (
+        <div className="mt-3 pt-2 border-t border-gray-50 flex justify-end">
+          <button
+            type="button"
+            onClick={() => onViewTimeline(leave)}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007aff] hover:text-blue-700 cursor-pointer"
+          >
+            <History className="h-3.5 w-3.5" /> View Approval Timeline
+          </button>
+        </div>
+      )}
+
       {/* ---- Approve / Reject actions (PENDING tab only) ---- */}
       {isActiveTabPending && (
-        <div className="flex gap-2 mt-4 pt-4 border-t border-gray-100">
+        <div className="flex gap-2 mt-3 pt-3 border-t border-gray-100">
           <HasPermission permission="leave:approve">
-            <button
-              onClick={() => onRejectClick(leave)}
-              disabled={!!loadingId}
-              className="flex-1 py-2 bg-white border border-red-200 text-red-600 rounded-xl hover:bg-red-50 text-xs font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <X className="h-4 w-4" /> Reject
-            </button>
-            <button
-              onClick={() => onApprove(leave.id)}
-              disabled={!!loadingId}
-              className="flex-1 py-2 bg-green-500 text-white rounded-xl hover:bg-green-600 text-xs font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shadow-green-500/20 cursor-pointer"
-            >
-              {loadingId === leave.id ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" />
-              )}
-              {loadingId === leave.id ? "Approving..." : "Approve"}
-            </button>
+            {leave.status === "PENDING_HANDOVER" ? (
+              <div className="w-full py-2 px-3 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl text-[11px] font-semibold text-center">
+                Waiting for Work Handover Approval before HR action
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={() => onRejectClick(leave)}
+                  disabled={!!loadingId}
+                  className="flex-1 py-2 bg-white border border-red-200 text-red-600 rounded-xl hover:bg-red-50 text-xs font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <X className="h-4 w-4" /> Reject
+                </button>
+                <button
+                  onClick={() => onApprove(leave.id)}
+                  disabled={!!loadingId}
+                  className="flex-1 py-2 bg-green-500 text-white rounded-xl hover:bg-green-600 text-xs font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm shadow-green-500/20 cursor-pointer"
+                >
+                  {loadingId === leave.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="h-4 w-4" />
+                  )}
+                  {loadingId === leave.id ? "Approving..." : "Approve"}
+                </button>
+              </>
+            )}
           </HasPermission>
         </div>
       )}

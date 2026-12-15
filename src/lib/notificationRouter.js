@@ -28,13 +28,25 @@ export const ROUTE_MAPPERS = {
    */
   LEAVE_REQUEST: (notif) => {
     const id = notif.entityId;
-    // If referenceType is leave_approved or leave_rejected or leave_cancelled,
-    // the employee should see their own leaves, not the approvals list.
     const rt = (notif.referenceType || '').toLowerCase();
-    if (rt === 'leave_approved' || rt === 'leave_rejected' || rt === 'leave_cancelled') {
+    if (
+      rt === 'leave_handover_request' ||
+      rt === 'leave_handover_reminder' ||
+      rt === 'leave_handover' ||
+      rt === 'leave_handover_rejected' ||
+      rt === 'leave_handover_cancelled'
+    ) {
+      return id ? `/my-leaves?tab=HANDOVER&requestId=${id}` : '/my-leaves?tab=HANDOVER';
+    }
+    if (
+      rt === 'leave_handover_approved' ||
+      rt === 'leave_approved' ||
+      rt === 'leave_rejected' ||
+      rt === 'leave_cancelled'
+    ) {
       return id ? `/my-leaves?requestId=${id}` : '/my-leaves';
     }
-    // leave_applied → approvals page for the approver
+    // leave_applied / leave_cancelled_after_approval → approvals page for HR/managers
     return id ? `/leave-approvals?requestId=${id}` : '/leave-approvals';
   },
 

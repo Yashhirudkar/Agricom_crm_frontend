@@ -23,6 +23,7 @@ import {
 } from "../utils/contractNumberUtils";
 import { cleanNumberValue, formatNumberDisplay } from "../utils/formatUtils";
 import {
+  formatQtyThreeDecimals,
   fromMilliUnits,
   resolveInitialShipmentSchedule,
   toMilliUnits,
@@ -427,7 +428,7 @@ export default function ContractFormPage({ editId, viewId }) {
             bagTypeId: item.bagTypeId || "",
             packingTypeId: item.packingTypeId || "",
             bagSpecificationId: item.bagSpecificationId || null,
-            qtyPerCount: normalizeQtyField(item.qtyPerCount),
+            qtyPerCount: formatQtyThreeDecimals(item.qtyPerCount),
             containerType: item.containerType || "40 FT",
             quantity: normalizeQtyField(item.quantity),
             unitPrice: cleanNumberValue(item.unitPrice),
@@ -817,7 +818,7 @@ export default function ContractFormPage({ editId, viewId }) {
               bagTypeId: matchedBagTypeId,
               packingTypeId: matchedPackingTypeId,
               bagSpecificationId: null,
-              qtyPerCount: normalizeQtyField(defaultQtyPerCount),
+              qtyPerCount: formatQtyThreeDecimals(defaultQtyPerCount),
               containerType: item.containerType || "40 FT",
               quantity: normalizeQtyField(itemQty),
               unitPrice: cleanNumberValue(itemRate),

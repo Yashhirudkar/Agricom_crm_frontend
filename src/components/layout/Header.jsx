@@ -247,7 +247,7 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-gray-200/50 bg-white backdrop-blur-xl transition-all duration-300 print:hidden">
+    <header className="relative z-50 shrink-0 w-full border-b border-gray-200/50 bg-white print:hidden">
       <div className="w-full min-w-0 px-3 sm:px-4 h-16 flex items-center justify-between gap-2">
         {/* Left Side: Logo & Workspace Switcher */}
         <div className="min-w-0 flex items-center gap-2 md:gap-6">
@@ -256,7 +256,7 @@ export function Header() {
             onClick={() => {
               window.dispatchEvent(new Event("toggle-sidebar"));
             }}
-            className="block md:hidden p-1 text-gray-500 hover:text-gray-800 hover:bg-gray-50 rounded-xl transition-all cursor-pointer mr-[-4px]"
+            className="block md:hidden p-1.5 text-gray-500 hover:text-gray-800 hover:bg-gray-50 rounded-xl transition-colors cursor-pointer"
             title="Toggle Sidebar"
           >
             <Menu className="h-5.5 w-5.5" />
@@ -321,9 +321,9 @@ export function Header() {
               )}
             </div>
           ) : user?.type === "client_admin" ? (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-full text-xs font-semibold text-blue-700 shadow-xs">
-              <Building2 className="h-3.5 w-3.5 text-blue-500" />
-              <span>{activeCompany?.name || activeWorkspace?.name || user?.company?.name || "No Company Context"}</span>
+            <div className="min-w-0 flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-full text-xs font-semibold text-blue-700 shadow-xs">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+              <span className="max-w-[30vw] truncate">{activeCompany?.name || activeWorkspace?.name || user?.company?.name || "No Company Context"}</span>
             </div>
           ) : workspaces.length > 0 ? (
             <div

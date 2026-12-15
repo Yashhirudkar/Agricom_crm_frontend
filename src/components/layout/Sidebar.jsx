@@ -205,8 +205,8 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`fixed md:relative top-16 md:top-0 bottom-0 left-0 h-[calc(100vh-64px)] md:h-full flex flex-col bg-white text-gray-500 border-r border-gray-200 flex-shrink-0 font-sans transition-all duration-300 z-40 print:hidden ${isSidebarCollapsed
-          ? "w-0 md:w-[80px] border-r-0 md:border-r"
+      className={`absolute md:relative inset-y-0 left-0 h-full min-h-0 flex flex-col bg-white text-gray-500 border-r border-gray-200 shrink-0 font-sans transition-[width] duration-300 z-[45] print:hidden ${isSidebarCollapsed
+          ? "w-0 md:w-[80px] border-r-0 md:border-r pointer-events-none md:pointer-events-auto"
           : "w-[260px] shadow-2xl md:shadow-none"
         }`}
     >
@@ -219,9 +219,9 @@ export function Sidebar() {
             window.dispatchEvent(new CustomEvent("sidebar-collapsed", { detail: { collapsed: next } }));
           }
         }}
-        className={`absolute top-5 bg-white border border-gray-200 text-[#007aff] rounded-full p-1 shadow-md hover:bg-gray-50 z-50 transition-all duration-300 ${isSidebarCollapsed
-          ? "left-full translate-x-2 md:translate-x-[-50%]"
-          : "left-full translate-x-[-50%]"
+        className={`absolute top-5 bg-white border border-gray-200 text-[#007aff] rounded-full p-1 shadow-md hover:bg-gray-50 z-50 transition-all duration-300 pointer-events-auto ${isSidebarCollapsed
+          ? "hidden md:flex left-full -translate-x-1/2"
+          : "flex left-full -translate-x-1/2"
           }`}
       >
         {isSidebarCollapsed ? (
@@ -231,7 +231,8 @@ export function Sidebar() {
         )}
       </button>
 
-      <div className={`h-[72px] flex items-center ${isSidebarCollapsed ? "justify-center px-0" : "px-4 pr-7"} border-b border-gray-100`}>
+      <div className="flex flex-col flex-1 min-h-0 w-full overflow-hidden">
+      <div className={`h-[72px] shrink-0 flex items-center ${isSidebarCollapsed ? "justify-center px-0" : "px-4 pr-7"} border-b border-gray-100`}>
         <div className="relative flex items-center justify-center flex-shrink-0">
           {user?.company?.logoUrl ? (
             <>
@@ -267,7 +268,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden py-4 px-3 space-y-6">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain py-4 px-3 space-y-6">
         {formattedMenu.map((section, idx) => {
           if (section.type === "parent") {
             // ── COLLAPSIBLE FOLDER ──────────────────────────────────────
@@ -422,7 +423,7 @@ export function Sidebar() {
         })}
       </div>
 
-      <div className="p-4 border-t border-gray-100 mt-auto">
+      <div className="p-4 border-t border-gray-100 mt-auto shrink-0">
         <div className={`flex items-center ${isSidebarCollapsed ? "justify-center" : "justify-between"} px-2 py-2 rounded-xl`}>
           <div className="flex items-center gap-3">
             <div
@@ -458,6 +459,7 @@ export function Sidebar() {
             </button>
           )}
         </div>
+      </div>
       </div>
     </aside>
   );
