@@ -99,15 +99,14 @@ export default function ProformaInvoicePrintDocument({
           productName: pi.productName || "",
           hsCode: meta.hsCode || "",
           origin: pi.origin || pi.originCountry || "",
-          quality: pi.quality || "",
+          quality: "",
           marking: pi.marking || "",
           descriptionOfGoods: [
             pi.productName ? String(pi.productName).toUpperCase() : "",
-            pi.quality,
             pi.origin ? `${String(pi.origin).toUpperCase()} ORIGIN` : "",
           ]
             .filter(Boolean)
-            .join("\n"),
+            .join(" "),
           noAndKindOfPackages: [pi.bagType, pi.packingType]
             .filter(Boolean)
             .join("\n"),
@@ -120,13 +119,16 @@ export default function ProformaInvoicePrintDocument({
   const goods = rawGoods.map((item, idx) => {
     const baseDesc = cleanText(item.descriptionOfGoods);
     const fallbackDesc = [
-      item.productName ? String(item.productName).toUpperCase() : "",
+      [
+        item.productName ? String(item.productName).toUpperCase() : "",
+        cleanText(item.origin)
+          ? `${cleanText(item.origin).toUpperCase()} ORIGIN`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
       cleanText(item.hsCode)
         ? `HS CODE : ${cleanText(item.hsCode).toUpperCase()}`
-        : "",
-      cleanText(item.quality),
-      cleanText(item.origin)
-        ? `${cleanText(item.origin).toUpperCase()} ORIGIN`
         : "",
     ]
       .filter(Boolean)
@@ -135,15 +137,11 @@ export default function ProformaInvoicePrintDocument({
     const descParts = [baseDesc || fallbackDesc].filter(Boolean);
     const upperDesc = descParts.join("\n").toUpperCase();
     const itemHsCode = cleanText(item.hsCode);
-    const itemQuality = cleanText(item.quality);
     const itemOrigin = cleanText(item.origin);
 
     if (baseDesc) {
       if (itemHsCode && !upperDesc.includes(itemHsCode.toUpperCase())) {
         descParts.push(`HS CODE : ${itemHsCode.toUpperCase()}`);
-      }
-      if (itemQuality && !upperDesc.includes(itemQuality.toUpperCase())) {
-        descParts.push(itemQuality.toUpperCase());
       }
       if (itemOrigin && !upperDesc.includes(itemOrigin.toUpperCase())) {
         descParts.push(`${itemOrigin.toUpperCase()} ORIGIN`);

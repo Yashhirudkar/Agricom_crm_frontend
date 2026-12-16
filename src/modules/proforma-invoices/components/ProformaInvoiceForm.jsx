@@ -66,7 +66,7 @@ function buildInitialState(pi) {
             productName: pi?.productName || "",
             hsCode: meta.hsCode || "",
             origin: pi?.origin || pi?.originCountry || "",
-            quality: pi?.quality || "",
+            quality: "",
             marking: pi?.marking || "",
             marksAndNos: pi?.marking || "",
             noAndKindOfPackages: [pi?.bagType, pi?.packingType]
@@ -74,11 +74,10 @@ function buildInitialState(pi) {
               .join("\n"),
             descriptionOfGoods: [
               pi?.productName ? String(pi.productName).toUpperCase() : "",
-              pi?.quality || "",
               pi?.origin ? `${String(pi.origin).toUpperCase()} ORIGIN` : "",
             ]
               .filter(Boolean)
-              .join("\n"),
+              .join(" "),
             quantity: Number(pi?.quantity || 0),
             rate: Number(pi?.unitPrice || 0),
             amount: Number(pi?.contractValue ?? pi?.totalAmount ?? 0),

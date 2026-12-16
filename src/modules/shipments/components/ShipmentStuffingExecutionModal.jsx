@@ -594,7 +594,31 @@ export default function ShipmentStuffingExecutionModal({
     const contract = primaryShipment.salesContract || {};
     const item = contract.items?.[0] || {};
     const product = primaryShipment.products?.[0] || item.product || {};
-    const bagSizeKg = item.bagSpecification?.size ? Number(item.bagSpecification.size) : 0;
+    const resolveBagWeightKg = (contractItem) => {
+      const explicitSize = Number(contractItem?.bagSpecification?.size || 0);
+      if (Number.isFinite(explicitSize) && explicitSize > 0) return explicitSize;
+      const packingText = String(
+        contractItem?.packingType?.name ||
+          contractItem?.bagSpecification?.packingType?.name ||
+          "",
+      ).trim();
+      const mtMatch = packingText.match(
+        /(\d+(?:[.,]\d+)?)\s*(?:MT|MTS|METRIC\s*TONS?|TONNES?|TONS?)\b/i,
+      );
+      if (mtMatch) {
+        const tons = Number(mtMatch[1].replace(",", "."));
+        if (Number.isFinite(tons) && tons > 0) return tons * 1000;
+      }
+      const kgMatch = packingText.match(
+        /(\d+(?:[.,]\d+)?)\s*(?:KG|KGS|KILOGRAMS?)\b/i,
+      );
+      if (kgMatch) {
+        const kgs = Number(kgMatch[1].replace(",", "."));
+        if (Number.isFinite(kgs) && kgs > 0) return kgs;
+      }
+      return 0;
+    };
+    const bagSizeKg = resolveBagWeightKg(item);
     const qtyMt = isMultiShipmentMode
       ? targetShipments.reduce((sum, s) => sum + Number(s.quantity || 0), 0)
       : Number(primaryShipment.quantity || 0);
