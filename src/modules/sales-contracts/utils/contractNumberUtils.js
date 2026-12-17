@@ -1,7 +1,11 @@
-const AUTO_CONTRACT_SELLER_NAMES = new Set([
-  "AGRICOM IMPEX",
-  "AGRICOM IMPEX PVT LTD",
-]);
+const AUTO_CONTRACT_SELLER_CONFIG = {
+  "AGRICOM IMPEX": { sellerCode: "A", includeBuyerInitial: true },
+  "AGRICOM IMPEX PVT LTD": { sellerCode: "AGPL", includeBuyerInitial: false },
+};
+
+const AUTO_CONTRACT_SELLER_NAMES = new Set(
+  Object.keys(AUTO_CONTRACT_SELLER_CONFIG),
+);
 
 /**
  * Normalize a company or partner entity name so minor punctuation or legal-suffix
@@ -163,4 +167,26 @@ export function isContractNumberLockedForEdit({
   sellerName,
 }) {
   return Boolean(isEdit && enquiryId && isAutoContractSellerName(sellerName));
+}
+
+/**
+ * Returns true if the given contract number matches the expected auto-generation
+ * prefix/pattern and financial year for the specified Seller name.
+ */
+export function doesContractNumberMatchSeller(
+  contractNumber,
+  sellerName,
+  financialYear,
+) {
+  const normalizedSeller = normalizeEntityName(sellerName);
+  const config = AUTO_CONTRACT_SELLER_CONFIG[normalizedSeller];
+  if (!config || !contractNumber || !financialYear) return false;
+  if (!/^\d{4}-\d{4}$/.test(String(financialYear).trim())) return false;
+  const [startYear, endYear] = String(financialYear).trim().split("-");
+  const fySuffix = startYear.slice(2) + endYear.slice(2);
+  const prefixPattern = config.includeBuyerInitial
+    ? `^[A-Z]${config.sellerCode}`
+    : `^${config.sellerCode}`;
+  const pattern = new RegExp(`${prefixPattern}\\.?\\d+${fySuffix}$`);
+  return pattern.test(String(contractNumber).trim().toUpperCase());
 }

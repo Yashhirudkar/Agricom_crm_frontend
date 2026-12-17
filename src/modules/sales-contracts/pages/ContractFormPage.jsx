@@ -18,6 +18,8 @@ import {
   getFinancialYearForDate,
 } from "../utils/dateUtils";
 import {
+  doesContractNumberMatchSeller,
+  isAutoContractSellerName,
   isContractNumberLockedForEdit,
   resolveSellerFromEnquiry,
 } from "../utils/contractNumberUtils";
@@ -59,8 +61,10 @@ const defaultForm = () => ({
   buyerId: "",
   buyer: null,
   sellerId: null,
+  initialSellerId: null,
   sellerName: "",
   initialSellerName: "",
+  initialContractNumber: "",
   sellerCompanyId: null,
   brokerId: null,
   brokerSignatureRequired: false,
@@ -490,8 +494,10 @@ export default function ContractFormPage({ editId, viewId }) {
           buyerId: c.buyerId || "",
           buyer: c.buyer || null,
           sellerId: c.sellerId || null,
+          initialSellerId: c.sellerId || null,
           sellerName: c.seller?.entityName || c.seller?.name || "",
           initialSellerName: c.seller?.entityName || c.seller?.name || "",
+          initialContractNumber: (c.contractNumber || "").toUpperCase(),
           sellerCompanyId: c.seller?.linkedCompanyId ?? null,
           brokerId: c.brokerId || null,
           brokerSignatureRequired: Boolean(c.brokerSignatureRequired),
@@ -594,29 +600,44 @@ export default function ContractFormPage({ editId, viewId }) {
       isContractNumberLockedForEdit({
         isEdit,
         enquiryId: form.enquiryId,
-        sellerName: form.initialSellerName || resolvedSellerName,
+        sellerName: resolvedSellerName || form.initialSellerName,
       }),
-    [isEdit, form.enquiryId, form.initialSellerName, resolvedSellerName],
+    [isEdit, form.enquiryId, resolvedSellerName, form.initialSellerName],
   );
 
   const linkedEnquiryId = enquiryId || form.enquiryId || null;
 
+  const sellerChangedInEdit =
+    isEdit &&
+    Number(form.sellerId || 0) !== Number(form.initialSellerId || 0);
+  const mismatchedAutoPrefixInEdit =
+    isEdit &&
+    Boolean(form.enquiryId) &&
+    Boolean(resolvedSellerName) &&
+    isAutoContractSellerName(resolvedSellerName) &&
+    !doesContractNumberMatchSeller(
+      form.initialContractNumber,
+      resolvedSellerName,
+      form.financialYear,
+    );
+  const shouldPreviewContractNumber =
+    !isView && (!isEdit || sellerChangedInEdit || mismatchedAutoPrefixInEdit);
+
   /**
    * Fetch the next auto-generated contract number from the backend.
-   * Only triggered for enquiry-linked creation when seller, buyer, and FY are selected.
+   * Triggered for enquiry-linked creation, and on edit when the Seller changes
+   * or the existing contract number prefix does not match the selected Seller.
    * Direct Sales Contract creation (without an enquiry) remains manual.
-   * On edit/view — the existing contract number is preserved and never regenerated.
    */
   const fetchContractNumberPreview = useCallback(
     async (sellerId, buyerId, financialYear, targetEnquiryId, companyId) => {
       const reqId = ++previewRequestSeqRef.current;
       if (
+        !shouldPreviewContractNumber ||
         !targetEnquiryId ||
         !sellerId ||
         !buyerId ||
-        !financialYear ||
-        isEdit ||
-        isView
+        !financialYear
       ) {
         setContractNumberPreview(undefined);
         setIsAutoNumber(false);
@@ -639,10 +660,12 @@ export default function ContractFormPage({ editId, viewId }) {
           // Auto-number seller: switch field to Auto mode and display generated preview
           setContractNumberPreview(contractNo);
           setIsAutoNumber(true);
-          // Clear any manually typed contract number
-          setForm((f) =>
-            f.contractNumber ? { ...f, contractNumber: "" } : f,
-          );
+          if (!isEdit) {
+            // Clear any manually typed contract number in create mode
+            setForm((f) =>
+              f.contractNumber ? { ...f, contractNumber: "" } : f,
+            );
+          }
           setErrors((prev) => {
             if (!prev.contractNumber) return prev;
             const next = { ...prev };
@@ -665,12 +688,12 @@ export default function ContractFormPage({ editId, viewId }) {
         }
       }
     },
-    [isEdit, isView],
+    [isEdit, shouldPreviewContractNumber],
   );
 
-  // Preview numbers only for contracts created from a linked enquiry.
+  // Preview numbers for enquiry-linked contracts (create, or edit when seller/prefix differs).
   useEffect(() => {
-    if (!isEdit && !isView) {
+    if (!isView) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchContractNumberPreview(
         form.sellerId,
@@ -686,7 +709,6 @@ export default function ContractFormPage({ editId, viewId }) {
     form.buyerId,
     form.financialYear,
     effectiveCompanyId,
-    isEdit,
     isView,
     fetchContractNumberPreview,
   ]);

@@ -16,7 +16,9 @@ import {
   ShieldAlert,
   Loader2,
   X,
+  Copy,
 } from "lucide-react";
+import { copyToClipboard } from "@/utils/clipboard";
 import { proformaInvoicesApi } from "../services/proformaInvoicesApi";
 import ProformaInvoicePrintDocument from "../components/ProformaInvoicePrintDocument";
 import {
@@ -100,11 +102,34 @@ export default function ProformaInvoiceListPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState("createdAt");
+  const [sortOrder, setSortOrder] = useState("DESC");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [previewPi, setPreviewPi] = useState(null);
   const [actionBusyId, setActionBusyId] = useState(null);
+
+  const toggleSortBusinessRef = () => {
+    setPage(1);
+    if (sortBy === "businessReference") {
+      setSortOrder((prev) => (prev === "ASC" ? "DESC" : "ASC"));
+    } else {
+      setSortBy("businessReference");
+      setSortOrder("DESC");
+    }
+  };
+
+  const handleCopyRef = async (e, ref) => {
+    e.stopPropagation();
+    if (!ref || ref === "—") return;
+    try {
+      await copyToClipboard(ref);
+      toast.success("Business Ref No. copied");
+    } catch {
+      toast.error("Failed to copy reference number");
+    }
+  };
 
   const loadList = useCallback(async () => {
     if (!canView) {
@@ -118,6 +143,8 @@ export default function ProformaInvoiceListPage() {
         limit: 20,
         search: search.trim() || undefined,
         status: statusFilter !== "ALL" ? statusFilter : undefined,
+        sortBy,
+        sortOrder,
       });
       setItems(res.data?.data || []);
       setTotal(res.data?.meta?.total || 0);
@@ -129,7 +156,7 @@ export default function ProformaInvoiceListPage() {
     } finally {
       setLoading(false);
     }
-  }, [canView, page, search, statusFilter]);
+  }, [canView, page, search, statusFilter, sortBy, sortOrder]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -248,7 +275,7 @@ export default function ProformaInvoiceListPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search Ref No., Buyer, Product..."
+                placeholder="Search Business Ref No., Buyer, Product..."
                 className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-md bg-white focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all"
               />
             </div>
@@ -282,7 +309,18 @@ export default function ProformaInvoiceListPage() {
             <thead>
               <tr className="bg-slate-100/75 border-b border-slate-200 text-[10.5px] font-semibold uppercase tracking-wider text-slate-600">
                 <th className="py-2 px-3 border-r border-slate-200/60 whitespace-nowrap">
-                  Business Ref No.
+                  <button
+                    type="button"
+                    onClick={toggleSortBusinessRef}
+                    className="inline-flex items-center gap-1 hover:text-blue-600 uppercase cursor-pointer"
+                  >
+                    <span>Business Ref No.</span>
+                    {sortBy === "businessReference" && (
+                      <span className="text-[9px] text-blue-600">
+                        {sortOrder === "ASC" ? "▲" : "▼"}
+                      </span>
+                    )}
+                  </button>
                 </th>
                 <th className="py-2 px-3 border-r border-slate-200/60">
                   Buyer
@@ -338,6 +376,12 @@ export default function ProformaInvoiceListPage() {
                       ? amounts.totalAmount
                       : amounts.advanceAmount;
 
+                  const businessRefDisplay =
+                    pi.businessReference ||
+                    pi.salesContract?.businessTransaction?.businessReference ||
+                    pi.businessRef ||
+                    "—";
+
                   return (
                     <tr
                       key={pi.id}
@@ -348,8 +392,21 @@ export default function ProformaInvoiceListPage() {
                         } hover:bg-blue-50/50 transition-colors cursor-pointer group`}
                     >
                       {/* Business Ref No. */}
-                      <td className="py-1.5 px-3 border-r border-slate-100 font-mono text-xs font-semibold text-blue-700 whitespace-nowrap">
-                        {pi.businessRef || "—"}
+                      <td className="py-1.5 px-3 border-r border-slate-100 font-mono text-xs font-semibold text-indigo-700 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span>{businessRefDisplay}</span>
+                          {businessRefDisplay && businessRefDisplay !== "—" && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyRef(e, businessRefDisplay)}
+                              className="p-0.5 text-gray-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
+                              title="Copy Business Reference"
+                              aria-label="Copy Business Reference"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       {/* Buyer */}

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  doesContractNumberMatchSeller,
   isAutoContractSellerName,
   isContractNumberLockedForEdit,
   mergeSellerOptions,
@@ -116,5 +117,20 @@ test("isContractNumberLockedForEdit locks Enquiry-linked Agricom contracts and k
       sellerName: "ACE TRADE LINK",
     }),
     false,
+  );
+});
+
+test("doesContractNumberMatchSeller checks prefix and FY against seller config", () => {
+  assert.equal(
+    doesContractNumberMatchSeller("FA.1912627", "AGRICOM IMPEX PVT LTD", "2026-2027"),
+    false,
+  );
+  assert.equal(
+    doesContractNumberMatchSeller("AGPL.15012627", "AGRICOM IMPEX PVT LTD", "2026-2027"),
+    true,
+  );
+  assert.equal(
+    doesContractNumberMatchSeller("FA.1912627", "AGRICOM IMPEX", "2026-2027"),
+    true,
   );
 });

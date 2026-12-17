@@ -48,11 +48,20 @@ const extractNumericSellerOrderNo = (sellerOrderNo) => {
   return digitsOnly || raw.replace(/\s+/g, "");
 };
 
-const formatExportInvoiceNumber = (sequenceNumber, sellerOrderNo) => {
+const resolveInvoiceNumberFormat = (sellerOrderNo) => {
+  const raw = String(sellerOrderNo || "").trim().toUpperCase();
+  if (/^AGPL(?:[.\-/\s]|$)/.test(raw)) {
+    return { prefix: "AGPL", separator: "/" };
+  }
+  return { prefix: "EXP", separator: "-" };
+};
+
+const formatExportInvoiceNumber = (sequenceNumber, sellerOrderNo, emptyCodeFallback = "SC000000") => {
   const seq = parseInt(sequenceNumber, 10);
   const pad = !isNaN(seq) && seq > 0 ? String(seq).padStart(3, "0") : "000";
-  const code = extractNumericSellerOrderNo(sellerOrderNo) || "SC000000";
-  return `EXP-${pad}-${code}`;
+  const { prefix, separator } = resolveInvoiceNumberFormat(sellerOrderNo);
+  const code = extractNumericSellerOrderNo(sellerOrderNo) || emptyCodeFallback;
+  return `${prefix}${separator}${pad}${separator}${code}`;
 };
 
 export default function ExportInvoiceForm({ initialData = null, isEdit = false }) {
@@ -438,13 +447,15 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
       containerNumbers: Array.isArray(formData.containerNumbers) ? formData.containerNumbers : [],
       goodsItems: (formData.goodsItems || []).map((item) => ({
         id: item.id,
-        ...(item.shipmentId ? { shipmentId: Number(item.shipmentId) } : {}),
+        ...(Number.isFinite(Number(item.shipmentId)) && Number(item.shipmentId) > 0
+          ? { shipmentId: Number(item.shipmentId) }
+          : {}),
         ...(item.shipmentReference ? { shipmentReference: item.shipmentReference } : {}),
         ...(Array.isArray(item.shipmentReferences) && item.shipmentReferences.length > 0
           ? { shipmentReferences: item.shipmentReferences }
           : {}),
         marksAndNos: item.marksAndNos || "",
-        containerNo: isMultiShipment ? "" : item.containerNo || "",
+        containerNo: item.containerNo || "",
         noAndKindOfPackages: item.noAndKindOfPackages || "",
         descriptionOfGoods: item.descriptionOfGoods || "COMMODITY",
         quantity: Number(item.quantity) || 0,
@@ -514,7 +525,8 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               {isEdit ? "Edit Export Invoice" : "Generate Export Invoice"}
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-              {formData.invoiceNumber || "EXP-..."}
+              {formData.invoiceNumber ||
+                `${resolveInvoiceNumberFormat(formData.sellerOrderNo).prefix}${resolveInvoiceNumberFormat(formData.sellerOrderNo).separator}...`}
             </span>
             {isMultiShipment && (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -560,7 +572,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               Invoice Header &amp; Sequence Numbering
             </h2>
             <div className="text-[11px] text-gray-400">
-              Format: <span className="font-mono font-bold text-gray-700">EXP-{String(formData.sequenceNumber).padStart(3, "0")}-{extractNumericSellerOrderNo(formData.sellerOrderNo) || "SC..."}</span>
+              Format:{" "}
+              <span className="font-mono font-bold text-gray-700">
+                {formatExportInvoiceNumber(formData.sequenceNumber, formData.sellerOrderNo, "SC...")}
+              </span>
             </div>
           </div>
 
@@ -581,7 +596,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                 />
               </div>
               <p className="text-[10px] text-gray-400 mt-1">
-                Prefix: EXP | Auto-increments automatically
+                Prefix: {resolveInvoiceNumberFormat(formData.sellerOrderNo).prefix} | Auto-increments automatically
               </p>
             </div>
 
@@ -643,12 +658,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.exporterRef}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, exporterRef: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -659,7 +673,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.sellerOrderNo}
                 onChange={(e) => {
                   const nextSellerOrderNo = e.target.value;
@@ -676,7 +689,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                       : {}),
                   }));
                 }}
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 font-mono ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 font-mono"
               />
             </div>
 
@@ -687,12 +700,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="date"
-                readOnly={isMultiShipment}
                 value={formData.sellerOrderDate || ""}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, sellerOrderDate: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -731,7 +743,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Seller Company Name"
                 value={formData.sellerDetails?.name || ""}
                 onChange={(e) => {
@@ -747,11 +758,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }));
                 }}
-                className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 bg-white"
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
                 placeholder="Seller Address"
                 value={formData.sellerDetails?.address || ""}
                 onChange={(e) =>
@@ -760,11 +770,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     sellerDetails: { ...prev.sellerDetails, address: e.target.value },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Country"
                 value={formData.sellerDetails?.country || ""}
                 onChange={(e) =>
@@ -773,7 +782,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     sellerDetails: { ...prev.sellerDetails, country: e.target.value },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
             </div>
 
@@ -784,7 +793,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Buyer / Consignee Name"
                 value={formData.consigneeDetails?.name || ""}
                 onChange={(e) =>
@@ -796,11 +804,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 bg-white"
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
                 placeholder="Consignee Address"
                 value={formData.consigneeDetails?.address || ""}
                 onChange={(e) =>
@@ -812,11 +819,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Country"
                 value={formData.consigneeDetails?.country || ""}
                 onChange={(e) =>
@@ -828,7 +834,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
             </div>
 
@@ -839,7 +845,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Notify Party Name"
                 value={formData.notifyPartyDetails?.name || ""}
                 onChange={(e) =>
@@ -851,11 +856,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 bg-white"
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
                 placeholder="Notify Party Address"
                 value={formData.notifyPartyDetails?.address || ""}
                 onChange={(e) =>
@@ -867,11 +871,10 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 placeholder="Country"
                 value={formData.notifyPartyDetails?.country || ""}
                 onChange={(e) =>
@@ -883,7 +886,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     },
                   }))
                 }
-                className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${isMultiShipment ? "bg-gray-100 text-gray-700 cursor-not-allowed" : "bg-white"}`}
+                className="w-full px-2.5 py-1 text-xs rounded border border-gray-300 bg-white"
               />
             </div>
 
@@ -942,12 +945,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.countryOfOrigin}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, countryOfOrigin: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -957,7 +959,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.countryOfFinalDestination}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -965,7 +966,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     countryOfFinalDestination: e.target.value,
                   }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -975,7 +976,6 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.termsOfDeliveryPayment}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -983,7 +983,7 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
                     termsOfDeliveryPayment: e.target.value,
                   }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
           </div>
@@ -995,12 +995,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.carriageBy}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, carriageBy: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-800 uppercase ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-800 uppercase"
               />
             </div>
 
@@ -1028,12 +1027,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.placeOfLoading}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, placeOfLoading: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -1043,12 +1041,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.placeOfUnloading}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, placeOfUnloading: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
 
@@ -1058,12 +1055,11 @@ export default function ExportInvoiceForm({ initialData = null, isEdit = false }
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
                 value={formData.finalDestination}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, finalDestination: e.target.value }))
                 }
-                className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${isMultiShipment ? "bg-gray-100/80 text-gray-700 cursor-not-allowed" : ""}`}
+                className="w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800"
               />
             </div>
           </div>
