@@ -19,11 +19,12 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 export default function PackingListViewPage({ id }) {
   const router = useRouter();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, isSuperAdmin } = usePermissions();
 
-  const canUpdate = hasPermission("packing_list:update");
-  const canPrint = hasPermission("packing_list:print");
-  const canDownload = hasPermission("packing_list:download");
+  const canUpdate = isSuperAdmin || hasPermission("packing_list:update");
+  const canEdit = true;
+  const canPrint = true;
+  const canDownload = true;
 
   const handleBackToList = useCallback(() => {
     router.push("/documents/packing-lists");
@@ -143,6 +144,8 @@ export default function PackingListViewPage({ id }) {
         packingList.executionGroupIds.length > 0)
   );
 
+  const isLocked = Boolean(packingList.isLockedByInvoice) && !isSuperAdmin;
+
   return (
     <div className="p-3 sm:p-4 lg:p-6 max-w-[1200px] mx-auto print:p-0 print:m-0">
       {/* Action Header (Hidden when printing) */}
@@ -159,17 +162,21 @@ export default function PackingListViewPage({ id }) {
         <div className="flex items-center gap-2">
           {Boolean(packingList.isLockedByInvoice) && (
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-              Locked by Invoice {packingList.lockedByInvoiceNumber || ""}
+              {isSuperAdmin
+                ? `Invoice ${packingList.lockedByInvoiceNumber || ""} Linked (Super Admin Access)`
+                : `Locked by Invoice ${packingList.lockedByInvoiceNumber || ""}`}
             </span>
           )}
           {canUpdate && isLinkedToStuffing && (
             <button
               type="button"
-              disabled={regenerating || Boolean(packingList.isLockedByInvoice)}
+              disabled={regenerating || isLocked}
               title={
-                packingList.isLockedByInvoice
+                isLocked
                   ? "Packing List cannot be modified after Invoice generation."
-                  : "Regenerate from Stuffing Execution"
+                  : packingList.isLockedByInvoice
+                    ? "Regenerate from Stuffing Execution (Super Admin Access)"
+                    : "Regenerate from Stuffing Execution"
               }
               onClick={handleRegenerate}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -181,16 +188,18 @@ export default function PackingListViewPage({ id }) {
             </button>
           )}
 
-          {canUpdate && (
+          {canEdit && (
             <button
               type="button"
-              disabled={Boolean(packingList.isLockedByInvoice)}
+              disabled={isLocked}
               title={
-                packingList.isLockedByInvoice
+                isLocked
                   ? "Packing List cannot be modified after Invoice generation."
-                  : "Edit Packing List"
+                  : packingList.isLockedByInvoice
+                    ? "Edit Packing List (Super Admin Access)"
+                    : "Edit Packing List"
               }
-              onClick={() => !packingList.isLockedByInvoice && router.push(`/documents/packing-lists/${id}/edit`)}
+              onClick={() => !isLocked && router.push(`/documents/packing-lists/${id}/edit`)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Edit2 className="h-3.5 w-3.5" />

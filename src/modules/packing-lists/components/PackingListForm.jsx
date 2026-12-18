@@ -20,6 +20,7 @@ import {
 import { packingListsApi } from "../services/packingListsApi";
 import PackingListPreviewModal from "./PackingListPreviewModal";
 import { resolveSellerExporterRef } from "@/utils/sellerExporterRef";
+import { usePermissions } from "@/hooks/usePermissions";
 
 const resolveBackendUrl = (url) => {
   if (!url) return null;
@@ -62,6 +63,7 @@ const derivePackagesSummary = (items = []) => {
 
 export default function PackingListForm({ initialData = null, isEdit = false }) {
   const router = useRouter();
+  const { isSuperAdmin } = usePermissions();
   const groupStuffingIds = Array.isArray(initialData?.stuffingIds)
     ? initialData.stuffingIds
     : Array.isArray(initialData?.metadata?.stuffingIds)
@@ -216,7 +218,9 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
   const [showPreview, setShowPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [newTruckInput, setNewTruckInput] = useState("");
-  const isLockedByInvoice = Boolean(isEdit && initialData?.isLockedByInvoice);
+  const hasInvoiceLock = Boolean(isEdit && initialData?.isLockedByInvoice);
+  const isLockedByInvoice = Boolean(hasInvoiceLock && !isSuperAdmin);
+  const isGroupedFieldReadOnly = Boolean(isMultiShipment && !isSuperAdmin);
   const lockedInvoiceNo = initialData?.lockedByInvoiceNumber || "";
   const isRailMode = /RAIL|WAGON/i.test(
     `${formData.carriageBy || ""} ${initialData?.metadata?.shipmentMode || ""}`,
@@ -476,7 +480,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
           ? { shipmentReferences: item.shipmentReferences }
           : {}),
         marksAndNos: item.marksAndNos || "",
-        containerNo: isMultiShipment ? "" : item.containerNo || "",
+        containerNo: isMultiShipment && !isSuperAdmin ? "" : item.containerNo || "",
         noAndKindOfPackages: item.noAndKindOfPackages || "",
         descriptionOfGoods: item.descriptionOfGoods || "COMMODITY",
         quantity: Number(item.quantity) || 0,
@@ -550,9 +554,11 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
               {formData.packingListNumber || "PL-..."}
             </span>
-            {isLockedByInvoice && (
+            {hasInvoiceLock && (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                Locked by Invoice {lockedInvoiceNo || ""}
+                {isSuperAdmin
+                  ? `Invoice ${lockedInvoiceNo || ""} Linked (Super Admin Access)`
+                  : `Locked by Invoice ${lockedInvoiceNo || ""}`}
               </span>
             )}
             {isMultiShipment && (
@@ -708,7 +714,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.exporterRef}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -717,7 +723,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -730,7 +736,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.sellerOrderNo}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -739,7 +745,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 font-mono ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -752,7 +758,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="date"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.sellerOrderDate || ""}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -761,7 +767,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -802,7 +808,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Seller Company Name"
                 value={formData.sellerDetails?.name || ""}
                 onChange={(e) => {
@@ -819,14 +825,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }));
                 }}
                 className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Seller Address"
                 value={formData.sellerDetails?.address || ""}
                 onChange={(e) =>
@@ -839,14 +845,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Country"
                 value={formData.sellerDetails?.country || ""}
                 onChange={(e) =>
@@ -859,7 +865,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
@@ -873,7 +879,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Buyer / Consignee Name"
                 value={formData.consigneeDetails?.name || ""}
                 onChange={(e) =>
@@ -886,14 +892,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Consignee Address"
                 value={formData.consigneeDetails?.address || ""}
                 onChange={(e) =>
@@ -906,14 +912,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Country"
                 value={formData.consigneeDetails?.country || ""}
                 onChange={(e) =>
@@ -926,7 +932,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
@@ -940,7 +946,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </span>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Notify Party Name"
                 value={formData.notifyPartyDetails?.name || ""}
                 onChange={(e) =>
@@ -953,14 +959,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs font-semibold rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <textarea
                 rows={2}
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Notify Party Address"
                 value={formData.notifyPartyDetails?.address || ""}
                 onChange={(e) =>
@@ -973,14 +979,14 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
               />
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 placeholder="Country"
                 value={formData.notifyPartyDetails?.country || ""}
                 onChange={(e) =>
@@ -993,7 +999,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-2.5 py-1 text-xs rounded border border-gray-300 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100 text-gray-700 cursor-not-allowed"
                     : "bg-white"
                 }`}
@@ -1055,7 +1061,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.countryOfOrigin}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1064,7 +1070,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1077,7 +1083,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.countryOfFinalDestination}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1086,7 +1092,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1099,7 +1105,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.termsOfDeliveryPayment}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1108,7 +1114,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1123,7 +1129,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.carriageBy}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1132,7 +1138,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-800 uppercase ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1163,7 +1169,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.placeOfLoading}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1172,7 +1178,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1185,7 +1191,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.placeOfUnloading}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1194,7 +1200,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}
@@ -1207,7 +1213,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
               </label>
               <input
                 type="text"
-                readOnly={isMultiShipment}
+                readOnly={isGroupedFieldReadOnly}
                 value={formData.finalDestination}
                 onChange={(e) =>
                   setFormData((prev) => ({
@@ -1216,7 +1222,7 @@ export default function PackingListForm({ initialData = null, isEdit = false }) 
                   }))
                 }
                 className={`w-full px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-800 ${
-                  isMultiShipment
+                  isGroupedFieldReadOnly
                     ? "bg-gray-100/80 text-gray-700 cursor-not-allowed"
                     : ""
                 }`}

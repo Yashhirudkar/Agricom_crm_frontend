@@ -158,7 +158,9 @@ export function usePackingLists({ enabled = true } = {}) {
         handleRefresh();
       } catch (err) {
         console.error(err);
-        toast.error("Failed to delete packing list");
+        const msg =
+          err.response?.data?.message || "Failed to delete packing list";
+        toast.error(Array.isArray(msg) ? msg.join(", ") : msg);
       }
     },
     [handleRefresh]

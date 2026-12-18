@@ -12,14 +12,25 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 export default function PackingListListPage() {
   const router = useRouter();
-  const { hasPermission } = usePermissions();
+  const { hasPermission, hasAnyPermission, isSuperAdmin } = usePermissions();
 
-  const canView = hasPermission("packing_list:view");
-  const canCreate = hasPermission("packing_list:create");
-  const canUpdate = hasPermission("packing_list:update");
-  const canDelete = hasPermission("packing_list:delete");
-  const canPrint = hasPermission("packing_list:print");
-  const canDownload = hasPermission("packing_list:download");
+  const canView =
+    isSuperAdmin ||
+    hasAnyPermission([
+      "packing_list:view",
+      "packing_list:create",
+      "packing_list:update",
+      "packing_list:print",
+      "packing_list:download",
+      "packing_list:delete",
+      "shipments:view",
+    ]);
+  const canCreate = isSuperAdmin || hasPermission("packing_list:create");
+  const canUpdate = isSuperAdmin || hasPermission("packing_list:update");
+  const canDelete = isSuperAdmin || hasPermission("packing_list:delete");
+  const canPrint = true;
+  const canDownload = true;
+  const canEdit = true;
 
   const {
     packingLists,
@@ -117,9 +128,11 @@ export default function PackingListListPage() {
             packingLists={packingLists}
             loading={loading}
             regeneratingId={regeneratingId}
+            isSuperAdmin={isSuperAdmin}
             canView={canView}
             canPrint={canPrint}
             canDownload={canDownload}
+            canEdit={canEdit}
             canUpdate={canUpdate}
             canDelete={canDelete}
             onPreview={handlePreviewPackingList}

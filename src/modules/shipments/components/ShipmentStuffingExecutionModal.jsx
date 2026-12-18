@@ -1618,7 +1618,6 @@ export default function ShipmentStuffingExecutionModal({
       }
 
       if (shipmentMode === "Wagon") {
-        const seenWagonNums = new Set();
         for (let i = 0; i < trucks.length; i++) {
           const wNum = String(trucks[i]?.mobile ?? trucks[i]?.wagonNumber ?? "").trim();
           if (!wNum) {
@@ -1627,14 +1626,6 @@ export default function ShipmentStuffingExecutionModal({
             toast.error(msg);
             return;
           }
-          const upper = wNum.toUpperCase();
-          if (seenWagonNums.has(upper)) {
-            const msg = `Duplicate Wagon Number "${wNum}" is not allowed within the same stuffing execution.`;
-            setErrorMsg(msg);
-            toast.error(msg);
-            return;
-          }
-          seenWagonNums.add(upper);
         }
       }
     }

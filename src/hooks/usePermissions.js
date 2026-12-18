@@ -146,6 +146,10 @@ export function usePermissions() {
     return permissions?.map(p => normalizePermission(p)) || [];
   }, [permissions]);
 
+  const isSuperAdmin = useMemo(() => {
+    return String(userType || "").toLowerCase().trim() === "super_admin";
+  }, [userType]);
+
   const checkIsAdmin = () => {
     // 1. Check global userType
     if (userType) {
@@ -291,6 +295,7 @@ export function usePermissions() {
 
   return {
     permissions,
+    isSuperAdmin,
     hasPermission,
     hasAnyPermission,
     hasAllPermissions,

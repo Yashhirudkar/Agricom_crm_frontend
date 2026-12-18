@@ -18,9 +18,11 @@ export default function PackingListsTable({
   packingLists = [],
   loading = false,
   regeneratingId = null,
+  isSuperAdmin = false,
   canView = true,
   canPrint = true,
   canDownload = true,
+  canEdit = true,
   canUpdate = true,
   canDelete = true,
   onPreview,
@@ -113,6 +115,13 @@ export default function PackingListsTable({
             const netWt = Number(pl.totalNetWeight ?? pl.totalQuantity ?? 0);
             const grossWt = Number(pl.totalGrossWeight ?? netWt);
             const isRegenerating = regeneratingId === pl.id;
+            const isLocked = Boolean(pl.isLockedByInvoice) && !isSuperAdmin;
+            const showView = (isSuperAdmin || canView) && Boolean(onPreview);
+            const showPrint = (isSuperAdmin || canPrint) && Boolean(onPrint);
+            const showDownload = (isSuperAdmin || canDownload) && Boolean(onDownload);
+            const showEdit = isSuperAdmin || canEdit;
+            const showUpdate = isSuperAdmin || canUpdate;
+            const showDelete = (isSuperAdmin || canDelete) && Boolean(onDelete);
 
             return (
               <tr
@@ -218,7 +227,7 @@ export default function PackingListsTable({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-end gap-1">
-                    {canView && onPreview && (
+                    {showView && (
                       <button
                         type="button"
                         title="Preview A4 Document"
@@ -229,7 +238,7 @@ export default function PackingListsTable({
                       </button>
                     )}
 
-                    {canPrint && onPrint && (
+                    {showPrint && (
                       <button
                         type="button"
                         title="Print Packing List"
@@ -240,7 +249,7 @@ export default function PackingListsTable({
                       </button>
                     )}
 
-                    {canDownload && onDownload && (
+                    {showDownload && (
                       <button
                         type="button"
                         title="Download PDF"
@@ -251,32 +260,36 @@ export default function PackingListsTable({
                       </button>
                     )}
 
-                    {canUpdate && (
+                    {showEdit && (
                       <button
                         type="button"
-                        disabled={Boolean(pl.isLockedByInvoice)}
+                        disabled={isLocked}
                         title={
-                          pl.isLockedByInvoice
+                          isLocked
                             ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
-                            : "Edit Packing List"
+                            : pl.isLockedByInvoice
+                              ? `Edit Packing List (Invoice ${pl.lockedByInvoiceNumber || ""} generated — Super Admin Access)`
+                              : "Edit Packing List"
                         }
-                        onClick={() => !pl.isLockedByInvoice && router.push(`/documents/packing-lists/${pl.id}/edit`)}
+                        onClick={() => !isLocked && router.push(`/documents/packing-lists/${pl.id}/edit`)}
                         className="p-1.5 rounded-lg text-gray-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       >
                         <Edit2 className="h-4 w-4" />
                       </button>
                     )}
 
-                    {canUpdate && isLinkedToStuffing && onRegenerate && (
+                    {showUpdate && isLinkedToStuffing && onRegenerate && (
                       <button
                         type="button"
                         title={
-                          pl.isLockedByInvoice
+                          isLocked
                             ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
-                            : "Regenerate from Stuffing Execution"
+                            : pl.isLockedByInvoice
+                              ? `Regenerate from Stuffing Execution (Invoice ${pl.lockedByInvoiceNumber || ""} generated — Super Admin Access)`
+                              : "Regenerate from Stuffing Execution"
                         }
-                        disabled={isRegenerating || Boolean(pl.isLockedByInvoice)}
-                        onClick={() => !pl.isLockedByInvoice && onRegenerate(pl)}
+                        disabled={isRegenerating || isLocked}
+                        onClick={() => !isLocked && onRegenerate(pl)}
                         className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <RefreshCw
@@ -285,16 +298,18 @@ export default function PackingListsTable({
                       </button>
                     )}
 
-                    {canDelete && onDelete && (
+                    {showDelete && (
                       <button
                         type="button"
-                        disabled={Boolean(pl.isLockedByInvoice)}
+                        disabled={isLocked}
                         title={
-                          pl.isLockedByInvoice
+                          isLocked
                             ? `Locked: Commercial Invoice ${pl.lockedByInvoiceNumber || ""} has already been generated`
-                            : "Delete Packing List"
+                            : pl.isLockedByInvoice
+                              ? `Delete Packing List (Invoice ${pl.lockedByInvoiceNumber || ""} generated — Super Admin Access)`
+                              : "Delete Packing List"
                         }
-                        onClick={() => !pl.isLockedByInvoice && onDelete(pl)}
+                        onClick={() => !isLocked && onDelete(pl)}
                         className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Trash2 className="h-4 w-4" />
